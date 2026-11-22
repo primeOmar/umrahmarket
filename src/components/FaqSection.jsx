@@ -18,6 +18,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, ArrowRight } from 'lucide-react';
+import { safeJsonLd } from '../utils/safeJsonLd.js';
 
 const FAQS = [
   {
@@ -97,7 +98,7 @@ const FaqSection = ({ faqs = FAQS, jsonLd = true, moreLink = false }) => (
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(buildFaqJsonLd(faqs)) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(buildFaqJsonLd(faqs)) }}
         />
       )}
     </div>

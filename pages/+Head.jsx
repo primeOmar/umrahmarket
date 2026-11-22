@@ -1,4 +1,5 @@
 import React from 'react';
+import { safeJsonLd } from '../src/utils/safeJsonLd.js';
 import { usePageContext } from 'vike-react/usePageContext';
 import { createPackagePath } from '../src/utils/packageSeo';
 import { getLandingPageByPath } from '../src/seo/landingPagesConfig.js';
@@ -229,7 +230,7 @@ function PageHead() {
         <meta name="twitter:title" content={title} />
         <meta name="twitter:description" content={description} />
         <meta name="twitter:image" content={`${SITE_ORIGIN}/umramarket1.png`} />
-        <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(buildHomeJsonLd()) }} />
+        <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(buildHomeJsonLd()) }} />
       </>
     );
   }
@@ -283,8 +284,8 @@ function PageHead() {
         <meta name="twitter:title" content={title} />
         <meta name="twitter:description" content={description} />
         <meta name="twitter:image" content={image} />
-        <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }} />
-        <script id="seo-json-ld-breadcrumb" type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
+        <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(productSchema) }} />
+        <script id="seo-json-ld-breadcrumb" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbSchema) }} />
       </>
     );
   }
@@ -345,9 +346,9 @@ function PageHead() {
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={title} />
         <meta name="twitter:description" content={landingPageEntry.metaDescription} />
-        <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(buildLandingPageJsonLd(landingPageEntry, packages, canonical)) }} />
-        <script id="seo-json-ld-breadcrumb" type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
-        <script id="seo-json-ld-faq" type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(buildFaqJsonLd(faqs)) }} />
+        <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(buildLandingPageJsonLd(landingPageEntry, packages, canonical)) }} />
+        <script id="seo-json-ld-breadcrumb" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbSchema) }} />
+        <script id="seo-json-ld-faq" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(buildFaqJsonLd(faqs)) }} />
       </>
     );
   }
@@ -388,8 +389,8 @@ function PageHead() {
         <meta name="twitter:title" content={title} />
         <meta name="twitter:description" content={description} />
         <meta name="twitter:image" content={image} />
-        <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(buildBlogPostingJsonLd(blogPost, canonical)) }} />
-        <script id="seo-json-ld-breadcrumb" type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
+        <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(buildBlogPostingJsonLd(blogPost, canonical)) }} />
+        <script id="seo-json-ld-breadcrumb" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbSchema) }} />
       </>
     );
   }
@@ -417,7 +418,7 @@ function PageHead() {
         <meta name="twitter:title" content={title} />
         <meta name="twitter:description" content={description} />
         {posts.length > 0 && (
-          <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(buildBlogListJsonLd(posts, canonical)) }} />
+          <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(buildBlogListJsonLd(posts, canonical)) }} />
         )}
       </>
     );
@@ -471,8 +472,8 @@ function PageHead() {
         <meta name="twitter:description" content={description} />
         <meta name="twitter:image" content={image} />
         {isVerified && <meta name="umrahmarket:verified" content="true" />}
-        <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(agentSchema) }} />
-        <script id="seo-json-ld-breadcrumb" type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
+        <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(agentSchema) }} />
+        <script id="seo-json-ld-breadcrumb" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbSchema) }} />
       </>
     );
   }
