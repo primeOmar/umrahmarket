@@ -136,6 +136,7 @@ export const usePublicChatUnread = ({ activeTab, openConversationId, publicChatT
   // Dedupes the notification *sound* only — the badge number comes
   // straight from each conversation's server-backed unreadCount.
   const pingedMsgIdsRef = useRef(new Set());
+  const unreadByIdRef = useRef(null); // null until the first load, which never pings
 
   const maybePing = useCallback((conversationId, messageId) => {
     if (!messageId) return;
@@ -153,12 +154,19 @@ export const usePublicChatUnread = ({ activeTab, openConversationId, publicChatT
       const list = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []);
       setConversations(list);
       setError(null);
+      const before = unreadByIdRef.current;
+      unreadByIdRef.current = new Map(list.map((c) => [c.id, c.unreadCount || 0]));
+      if (before) {
+        list.forEach((c) => {
+          if ((c.unreadCount || 0) > (before.get(c.id) || 0)) maybePing(c.id, `${c.id}:${c.messageCount}`);
+        });
+      }
     } catch (e) {
       if (!silent) setError(e.message || 'Failed to load public chats');
     } finally {
       if (!silent) setLoading(false);
     }
-  }, []);
+  }, [maybePing]);
 
   useEffect(() => { fetchConversations(); }, [fetchConversations]);
 
@@ -171,50 +179,32 @@ export const usePublicChatUnread = ({ activeTab, openConversationId, publicChatT
   // Live updates: one shared channel for the whole dashboard, patched in
   // place per event, regardless of which tab is currently showing.
   useEffect(() => {
+    // This channel is public, so payloads are never used. Events only prompt a
+    // refetch through the authenticated API. The two conversation_* names keep
+    // this working against a backend that has not been updated yet.
+    let timer = null;
+    const refresh = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        fetchConversations(true);
+      }, 400);
+    };
+
     const channel = supabase
       .channel(ADMIN_LIST_CHANNEL)
-      .on('broadcast', { event: 'conversation_created' }, ({ payload }) => {
-        setConversations((prev) => [payload, ...prev.filter((c) => c.id !== payload.id)]);
-      })
-      .on('broadcast', { event: 'visitor_message' }, ({ payload }) => {
-        // Direct signal from the visitor's widget — instant, independent
-        // of the backend. Optimistically bumps the preview and unread
-        // count; the matching 'conversation_updated' event below arrives
-        // shortly after carrying the authoritative DB unread_count and
-        // overwrites this, correcting any drift.
-        setConversations((prev) => {
-          const idx = prev.findIndex((c) => c.id === payload.id);
-          if (idx === -1) return prev; // unknown conversation — the backend event will create the card
-          const next = [...prev];
-          next[idx] = {
-            ...next[idx],
-            lastMessage: payload.text,
-            lastSender: 'visitor',
-            lastActivity: payload.createdAt,
-            messageCount: (next[idx].messageCount || 0) + 1,
-            unreadCount: (next[idx].unreadCount || 0) + 1,
-            escalated: true,
-          };
-          return next;
-        });
-        maybePing(payload.id, payload.messageId);
-      })
-      .on('broadcast', { event: 'conversation_updated' }, ({ payload }) => {
-        setConversations((prev) => {
-          const idx = prev.findIndex((c) => c.id === payload.id);
-          if (idx === -1) return [payload, ...prev];
-          const next = [...prev];
-          next[idx] = payload; // authoritative — includes the real unreadCount from the DB
-          return next;
-        });
-        if (payload.lastSender === 'visitor') maybePing(payload.id, payload.lastMessageId);
-      })
+      .on('broadcast', { event: 'list_changed' }, refresh)
+      .on('broadcast', { event: 'conversation_created' }, refresh)
+      .on('broadcast', { event: 'conversation_updated' }, refresh)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') fetchConversations(true); // resync after reconnect
       });
 
-    return () => supabase.removeChannel(channel);
-  }, [fetchConversations, maybePing]);
+    return () => {
+      clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [fetchConversations]);
 
   const unreadTotal = useMemo(
     () => conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0),

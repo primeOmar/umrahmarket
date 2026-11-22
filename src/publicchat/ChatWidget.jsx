@@ -58,10 +58,8 @@ import FaqQuickAnswers from './FaqQuickAnswers';
  *
  * REALTIME REVISION 3 (still in effect) — direct P2P message delivery,
  * same channel typing uses. On send: broadcast 'message_sent' directly on
- * `chat:conversation:{id}` (instant if the agent's thread is open) and a
- * lightweight 'visitor_message' on the shared `chat:admin:list` channel
- * (instant grid/unread update even without the thread open), THEN persist
- * via REST using the same client-generated id so every path — direct
+ * `chat:conversation:{id}` (instant if the agent's thread is open), THEN
+ * persist via REST using the same client-generated id so every path — direct
  * broadcast, the backend's own broadcast, a later reconcile fetch —
  * recognizes it as the same message and never renders it twice.
  *
@@ -84,7 +82,6 @@ const apiFetch = async (url, options = {}) => {
   return data;
 };
 
-const ADMIN_LIST_CHANNEL = 'chat:admin:list';
 
 const BELL_DELAY_MS = 4000;
 const BELL_WINDOW_MS = 30000;
@@ -212,7 +209,6 @@ const ChatWidget = () => {
   const lastTypingBroadcastRef = useRef(0);
   const typingStaleTimerRef = useRef(null);
   const channelRef = useRef(null);
-  const adminChannelRef = useRef(null);
   const conversationIdRef = useRef(conversationId);
   const conversationClosedRef = useRef(false);
   const notifiedAgentMsgIdsRef = useRef(new Set());
@@ -507,13 +503,6 @@ const ChatWidget = () => {
 
     channelRef.current = channel;
 
-    // A second, send-only channel to the shared admin-list topic — lets a
-    // visitor message reach the dashboard grid instantly even when no
-    // agent has this specific thread open (typing has no equivalent need,
-    // since a typing dot with nobody watching is meaningless).
-    const adminChannel = supabase.channel(ADMIN_LIST_CHANNEL).subscribe();
-    adminChannelRef.current = adminChannel;
-
     const onVisible = () => { if (document.visibilityState === 'visible') reconcile(); };
     window.addEventListener('focus', reconcile);
     document.addEventListener('visibilitychange', onVisible);
@@ -524,8 +513,6 @@ const ChatWidget = () => {
       if (typingStaleTimerRef.current) clearTimeout(typingStaleTimerRef.current);
       supabase.removeChannel(channel);
       channelRef.current = null;
-      supabase.removeChannel(adminChannel);
-      adminChannelRef.current = null;
     };
   }, [conversationId, reconcile, applyServerMessages, maybeNotifyAgentMessage]);
 
@@ -617,15 +604,7 @@ const ChatWidget = () => {
       payload: { message: { id, sender: 'visitor', text, created_at: localMsg.created_at } },
     });
 
-    // 2. Lightweight ping to the admin grid, for an agent without this
-    //    thread open.
-    adminChannelRef.current?.send({
-      type: 'broadcast',
-      event: 'visitor_message',
-      payload: { id: conversationId, messageId: id, text, visitorName, createdAt: localMsg.created_at },
-    });
-
-    // 3. Persist — same id, so the backend's own copy and broadcasts are
+    // 2. Persist — same id, so the backend's own copy and broadcasts are
     //    recognized as the same message everywhere.
     try {
       const data = await apiFetch(`/chat/conversations/${conversationId}/messages`, {
