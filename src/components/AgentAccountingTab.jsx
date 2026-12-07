@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   DollarSign, Clock, CheckCircle, RefreshCw, AlertCircle,
-  Loader, ChevronDown, ChevronUp, Search,
+  Loader, ChevronDown, ChevronUp, Search, ChevronRight,
 } from 'lucide-react';
 
 const API = import.meta.env.VITE_API_URL || '';
@@ -36,6 +36,69 @@ const StatusBadge = ({ disbursed }) =>
     ? <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700"><CheckCircle className="h-3 w-3" />Paid</span>
     : <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700"><Clock className="h-3 w-3" />Pending</span>;
 
+// Paystack / M-Pesa (new model) rows carry `provider` and a frozen fee breakdown.
+// Rows without it use the standard platform-fee model and render as before.
+const PROVIDER_LABEL = { paystack: 'Paystack', safaricom: 'M-Pesa' };
+
+const MethodBadge = ({ provider }) => (
+  <span className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+    provider === 'paystack' ? 'bg-sky-50 text-sky-700'
+      : provider === 'safaricom' ? 'bg-green-50 text-green-700'
+      : 'bg-gray-100 text-gray-600'}`}>
+    {PROVIDER_LABEL[provider] || 'Standard'}
+  </span>
+);
+
+const SETTLEMENT_BADGE = {
+  SETTLED:      ['bg-emerald-100 text-emerald-700', 'Paid'],
+  SENT:         ['bg-blue-100 text-blue-700', 'Payout sent'],
+  QUEUED:       ['bg-blue-100 text-blue-700', 'Payout processing'],
+  PENDING:      ['bg-amber-100 text-amber-700', 'Pending'],
+  ADMIN_REVIEW: ['bg-orange-100 text-orange-700', 'Under review'],
+  FAILED:       ['bg-red-100 text-red-700', 'Payout issue'],
+};
+
+const RowStatus = ({ t }) => {
+  if (!t.provider) return <StatusBadge disbursed={t.disbursed} />;
+  const [cls, label] = SETTLEMENT_BADGE[t.settlementStatus] || SETTLEMENT_BADGE.PENDING;
+  const text = t.provider === 'paystack' && t.settlementStatus === 'SETTLED' ? 'Paid by Paystack' : label;
+  return <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${cls}`}>{t.settlementStatus === 'SETTLED' ? <CheckCircle className="h-3 w-3" /> : <Clock className="h-3 w-3" />}{text}</span>;
+};
+
+const fmtIn = (currency, n) =>
+  n == null ? '—' : currency === 'USD' ? fmtUsd(n) : `KES ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+// Full deduction breakdown for one Paystack / M-Pesa booking, in the currency the client paid.
+const Breakdown = ({ t }) => {
+  const b = t.breakdown || {};
+  const c = b.currency || 'KES';
+  const line = (label, value, strong) => (
+    <div className={`flex justify-between gap-6 ${strong ? 'font-semibold text-gray-900' : 'text-gray-600'}`}>
+      <span>{label}</span><span className="tabular-nums">{value}</span>
+    </div>
+  );
+  return (
+    <div className="grid gap-6 md:grid-cols-2 text-xs">
+      <div className="space-y-1.5">
+        {line('Package price (gross)', fmtIn(c, b.gross))}
+        {line(`UmrahMarket commission (${b.commissionRatePct ?? 3.5}%)`, `− ${fmtIn(c, b.commission)}`)}
+        {b.processingFee ? line('Payment processing fee (Paystack)', `− ${fmtIn(c, b.processingFee)}`) : null}
+        {b.disbursementFee ? line('M-Pesa payout fee', `− ${fmtIn(c, b.disbursementFee)}`) : null}
+        {line('Total deductions', `− ${fmtIn(c, b.totalDeductions)}`)}
+        <div className="border-t border-gray-200 pt-1.5">{line('Expected settlement', fmtIn(c, b.expectedSettlement), true)}</div>
+        {b.actualSettlement != null && line('Actual settlement', fmtIn(c, b.actualSettlement), true)}
+      </div>
+      <div className="space-y-1.5 text-gray-600">
+        {line('Payment method', PROVIDER_LABEL[t.provider])}
+        {line('Settlement', t.provider === 'paystack' ? 'Split by Paystack to your bank' : 'Automatic M-Pesa payout')}
+        {line('Status', <RowStatus t={t} />)}
+        {line('Reference', <span className="font-mono">{t.settlementReference || t.mpesaRef || '—'}</span>)}
+        {b.collectionFee ? <p className="text-[11px] text-gray-400 pt-1">The client paid the M-Pesa collection fee ({fmtIn(c, b.collectionFee)}) on top; it is not deducted from you.</p> : null}
+      </div>
+    </div>
+  );
+};
+
 export default function AgentAccountingTab() {
   const [summary, setSummary] = useState(null);
   const [transactions, setTransactions] = useState([]);
@@ -44,6 +107,12 @@ export default function AgentAccountingTab() {
   const [filter, setFilter] = useState('all');      // 'all' | 'pending' | 'disbursed'
   const [search, setSearch] = useState('');
   const [sortDesc, setSortDesc] = useState(true);
+  const [expanded, setExpanded] = useState(() => new Set());
+  const toggle = (id) => setExpanded(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -225,6 +294,7 @@ export default function AgentAccountingTab() {
                 <tr className="bg-gray-50 text-xs text-gray-500 uppercase tracking-wide">
                   <th className="px-5 py-3 text-left font-semibold">Package</th>
                   <th className="px-4 py-3 text-left font-semibold">Client</th>
+                  <th className="px-4 py-3 text-left font-semibold">Method</th>
                   <th className="px-4 py-3 text-right font-semibold">Booking Amount</th>
                   <th className="px-4 py-3 text-right font-semibold">Your Share</th>
                   <th
@@ -240,14 +310,24 @@ export default function AgentAccountingTab() {
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {visible.map(t => (
-                  <tr key={t.id} className="hover:bg-gray-50 transition-colors">
+                  <React.Fragment key={t.id}>
+                  <tr
+                    className={`hover:bg-gray-50 transition-colors ${t.provider ? 'cursor-pointer' : ''}`}
+                    onClick={t.provider ? () => toggle(t.id) : undefined}
+                  >
                     <td className="px-5 py-3.5">
-                      <p className="font-medium text-gray-900 truncate max-w-[180px]">{t.packageName}</p>
+                      <p className="font-medium text-gray-900 truncate max-w-[180px] flex items-center gap-1">
+                        {t.provider && (expanded.has(t.id)
+                          ? <ChevronDown className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
+                          : <ChevronRight className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />)}
+                        {t.packageName}
+                      </p>
                       {t.mpesaRef && (
                         <p className="text-[11px] text-gray-400 font-mono mt-0.5">{t.mpesaRef}</p>
                       )}
                     </td>
                     <td className="px-4 py-3.5 text-gray-600">{t.clientName}</td>
+                    <td className="px-4 py-3.5"><MethodBadge provider={t.provider} /></td>
                     <td className="px-4 py-3.5 text-right text-gray-700 font-medium">
                       {fmtUsd(t.amountUsd)}
                       <p className="text-[11px] text-gray-400 font-normal">{fmtKes(t.amount)}</p>
@@ -269,9 +349,15 @@ export default function AgentAccountingTab() {
                       )}
                     </td>
                     <td className="px-4 py-3.5">
-                      <StatusBadge disbursed={t.disbursed} />
+                      <RowStatus t={t} />
                     </td>
                   </tr>
+                  {t.provider && expanded.has(t.id) && (
+                    <tr className="bg-gray-50/60">
+                      <td colSpan={7} className="px-5 py-4"><Breakdown t={t} /></td>
+                    </tr>
+                  )}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>

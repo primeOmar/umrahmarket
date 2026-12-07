@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, MapPin, Shield, ShieldCheck, AlertCircle, RefreshCw,
-  Star, Calendar, Briefcase, Globe, Tag, Building2,
+  Star, Calendar, Briefcase, Tag, Building2,
 } from 'lucide-react';
 import { request } from '../api';
 import AgentVisitTracker from '../visits/AgentVisitTracker'
@@ -13,8 +13,9 @@ const SITE_ORIGIN = typeof window !== 'undefined' ? window.location.origin : 'ht
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/agents/:id  →  full public agent profile (see agents.routes.js):
 // businessName, firstName, lastName, verificationStatus, agentNumber,
-// officeMapsUrl, bio, logoUrl, yearsExperience, specialties, websiteUrl,
-// memberSince. This page shows agent details only — no package listings.
+// officeMapsUrl, bio, logoUrl, yearsExperience, specialties, memberSince.
+// This page shows agent details only — no package listings. There is no
+// website link: agencies may not send pilgrims to book on their own sites.
 //
 // "Since" year is DERIVED on the client: currentYear − yearsExperience.
 // The backend memberSince field is intentionally NOT consumed here.
@@ -118,7 +119,6 @@ const AgentDetailPage = ({ initialAgent = null }) => {
           url: `${SITE_ORIGIN}/agents/${id}`,
           image: agent.logoUrl || undefined,
           telephone: agent.phone || undefined,
-          sameAs: agent.websiteUrl ? [agent.websiteUrl] : undefined,
         }}
       />
           <AgentVisitTracker agent={agent} />
@@ -188,16 +188,6 @@ const AgentDetailPage = ({ initialAgent = null }) => {
                 )}
                 {startYear && (
                   <span className="flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" />Since {startYear}</span>
-                )}
-                {agent.websiteUrl && (
-                  <a
-                    href={agent.websiteUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 hover:text-emerald-600 hover:underline"
-                  >
-                    <Globe className="h-3.5 w-3.5" />Website
-                  </a>
                 )}
               </div>
             </div>

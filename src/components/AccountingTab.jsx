@@ -48,6 +48,44 @@ const fmtDate = (v) => {
 
 const shortId = (id) => (id ? String(id).slice(0, 8).toUpperCase() : '—');
 
+// Paystack / M-Pesa (new model) rows carry `provider`: their figures come from the
+// server's frozen snapshot (3.5% commission plus provider fees), and the agency is
+// paid automatically, so they are never disbursed by hand. Rows without `provider`
+// (PesaPal, older M-Pesa) behave exactly as before.
+const PROVIDER_LABEL = { paystack: 'Paystack', safaricom: 'M-Pesa' };
+const shareOf = (tx) => (tx.provider ? Number(tx.agentShare ?? 0) : Number(tx.amount ?? 0) - Number(tx.profit ?? 0));
+
+const MethodBadge = ({ tx }) => (
+  <span className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap ${
+    tx.provider === 'paystack' ? 'bg-sky-50 text-sky-700'
+      : tx.provider === 'safaricom' ? 'bg-green-50 text-green-700'
+      : 'bg-gray-100 text-gray-600'}`}>
+    {PROVIDER_LABEL[tx.provider] || 'Standard'}
+    {tx.provider && tx.currency === 'USD' ? ' · USD' : ''}
+  </span>
+);
+
+const SETTLEMENT_BADGE = {
+  SETTLED:      ['bg-emerald-50 text-emerald-700 border-emerald-200', 'Settled'],
+  SENT:         ['bg-blue-50 text-blue-700 border-blue-200', 'Payout sent'],
+  QUEUED:       ['bg-blue-50 text-blue-700 border-blue-200', 'Payout queued'],
+  PENDING:      ['bg-amber-50 text-amber-700 border-amber-200', 'Pending'],
+  ADMIN_REVIEW: ['bg-orange-50 text-orange-700 border-orange-200', 'Needs review'],
+  FAILED:       ['bg-red-50 text-red-700 border-red-200', 'Payout failed'],
+};
+
+// Fee lines between the commission and the agency's share (provider rows only).
+const ProviderFeeLines = ({ tx, rowClass, labelClass, valueClass }) => (
+  <>
+    {tx.processingFee ? (
+      <div className={rowClass}><span className={labelClass}>Paystack fee (agency)</span><span className={valueClass}>- {fmt(tx.processingFee)}</span></div>
+    ) : null}
+    {tx.disbursementFee ? (
+      <div className={rowClass}><span className={labelClass}>M-Pesa payout fee (agency)</span><span className={valueClass}>- {fmt(tx.disbursementFee)}</span></div>
+    ) : null}
+  </>
+);
+
 // ─── Summary Card ────────────────────────────────────────────────────────────
 
 const SummaryCard = ({ icon: Icon, label, value, sub, color, pulse }) => (
@@ -67,6 +105,15 @@ const SummaryCard = ({ icon: Icon, label, value, sub, color, pulse }) => (
 // ─── Disbursement Status Badge ────────────────────────────────────────────────
 
 const DisbursementBadge = ({ tx }) => {
+  if (tx.provider) {
+    const [cls, label] = SETTLEMENT_BADGE[tx.settlementStatus] || SETTLEMENT_BADGE.PENDING;
+    return (
+      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${cls}`}>
+        {tx.settlementStatus === 'SETTLED' ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+        {tx.provider === 'paystack' && tx.settlementStatus === 'SETTLED' ? 'Paid by split' : label}
+      </span>
+    );
+  }
   if (tx.disbursed) {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -87,7 +134,7 @@ const DisbursementBadge = ({ tx }) => {
 
 const ConfirmDisburseModal = ({ tx, onConfirm, onCancel, loading }) => {
   if (!tx) return null;
-  const agentShare = tx.amount - (tx.profit ?? 0);
+  const agentShare = shareOf(tx);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-5">
@@ -158,7 +205,7 @@ const ReceiptPreviewModal = ({ tx, onClose, onDownload, onEmail, previewLoading 
   const [showEmailInput, setShowEmailInput] = useState(false);
 
   if (!tx) return null;
-  const agentShare = tx.amount - (tx.profit ?? 0);
+  const agentShare = shareOf(tx);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
@@ -214,18 +261,21 @@ const ReceiptPreviewModal = ({ tx, onClose, onDownload, onEmail, previewLoading 
               <span className="text-gray-800 font-semibold">{fmt(tx.amount)}</span>
             </div>
             <div className="flex justify-between text-xs">
-              <span className="text-gray-500">Platform Fee ({tx.percentage ?? 0}%)</span>
+              <span className="text-gray-500">{tx.provider ? 'Platform Commission' : 'Platform Fee'} ({tx.percentage ?? 0}%)</span>
               <span className="text-gray-500">- {fmt(tx.profit)}</span>
             </div>
+            {tx.provider && <ProviderFeeLines tx={tx} rowClass="flex justify-between text-xs" labelClass="text-gray-500" valueClass="text-gray-500" />}
             <div className="flex justify-between text-sm font-bold border-t border-gray-300 pt-2">
-              <span className="text-gray-900">Agent Disbursement</span>
+              <span className="text-gray-900">{tx.provider === 'paystack' ? 'Agency Settlement (Paystack split)' : tx.provider ? 'Agency Settlement (M-Pesa payout)' : 'Agent Disbursement'}</span>
               <span className="text-blue-700">{fmt(agentShare)}</span>
             </div>
           </div>
 
           <div className="text-center pt-2 border-t border-gray-200">
             <p className="text-xs text-gray-400">
-              {tx.disbursed ? '✓ Funds have been disbursed to the agent' : '⏳ Disbursement pending'}
+              {tx.provider
+                ? `${PROVIDER_LABEL[tx.provider]} · settlement ${String(tx.settlementStatus || 'PENDING').toLowerCase().replace('_', ' ')}${tx.settlementReference ? ` · ref ${tx.settlementReference}` : ''}`
+                : tx.disbursed ? '✓ Funds have been disbursed to the agent' : '⏳ Disbursement pending'}
             </p>
           </div>
         </div>
@@ -293,10 +343,11 @@ export const AccountingTab = ({
     const totalRevenue   = transactions.reduce((s, t) => s + Number(t.amount  ?? 0), 0);
     const totalProfit    = transactions.reduce((s, t) => s + Number(t.profit  ?? 0), 0);
     const pendingCount   = transactions.filter(t => !t.disbursed).length;
-    const pendingAmount  = transactions.filter(t => !t.disbursed).reduce((s, t) => s + Number(t.amount ?? 0) - Number(t.profit ?? 0), 0);
+    const pendingAmount  = transactions.filter(t => !t.disbursed).reduce((s, t) => s + shareOf(t), 0);
     const disbursedCount = transactions.filter(t => t.disbursed).length;
-    const disbursedAmt   = transactions.filter(t => t.disbursed).reduce((s, t) => s + Number(t.amount ?? 0) - Number(t.profit ?? 0), 0);
-    return { totalRevenue, totalProfit, pendingCount, pendingAmount, disbursedCount, disbursedAmt };
+    const disbursedAmt   = transactions.filter(t => t.disbursed).reduce((s, t) => s + shareOf(t), 0);
+    const reviewCount    = transactions.filter(t => t.provider && ['ADMIN_REVIEW', 'FAILED'].includes(t.settlementStatus)).length;
+    return { totalRevenue, totalProfit, pendingCount, pendingAmount, disbursedCount, disbursedAmt, reviewCount };
   }, [transactions]);
 
   // ── Filtered list ─────────────────────────────────────────────────────────
@@ -370,7 +421,7 @@ export const AccountingTab = ({
           icon={TrendingUp}
           label="Platform Profit"
           value={fmt(summary.totalProfit)}
-          sub="From package % fees"
+          sub="Package % fees + 3.5% (Paystack/M-Pesa)"
           color="bg-emerald-600"
         />
         <SummaryCard
@@ -444,6 +495,15 @@ export const AccountingTab = ({
           </div>
         </div>
 
+        {summary.reviewCount > 0 && (
+          <div className="mt-3 flex items-center gap-2 p-3 bg-orange-50 border border-orange-200 rounded-xl">
+            <AlertCircle className="w-4 h-4 text-orange-600 flex-shrink-0" />
+            <p className="text-sm text-orange-700 font-medium">
+              {summary.reviewCount} automatic M-Pesa payout{summary.reviewCount > 1 ? 's need' : ' needs'} review. Open the Payments tab → Payout review.
+            </p>
+          </div>
+        )}
+
         {statusFilter === 'pending' && summary.pendingCount > 0 && (
           <div className="mt-3 flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-xl">
             <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
@@ -481,7 +541,7 @@ export const AccountingTab = ({
             <table className="w-full min-w-[900px]">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-100">
-                  {['Txn ID', 'Package', 'Client', 'Agent', 'Revenue', 'Profit', 'Agent Receives', 'Payment Date', 'Status', 'Actions'].map(h => (
+                  {['Txn ID', 'Method', 'Package', 'Client', 'Agent', 'Revenue', 'Profit', 'Agent Receives', 'Payment Date', 'Status', 'Actions'].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">
                       {h}
                     </th>
@@ -490,7 +550,7 @@ export const AccountingTab = ({
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {filtered.map(tx => {
-                  const agentShare = Number(tx.amount ?? 0) - Number(tx.profit ?? 0);
+                  const agentShare = shareOf(tx);
                   return (
                     <tr key={tx.id}
                       className={`hover:bg-gray-50 transition-colors ${!tx.disbursed ? 'bg-amber-50/30' : ''}`}>
@@ -500,6 +560,8 @@ export const AccountingTab = ({
                           {shortId(tx.id)}
                         </span>
                       </td>
+                      {/* Method */}
+                      <td className="px-4 py-3"><MethodBadge tx={tx} /></td>
                       {/* Package */}
                       <td className="px-4 py-3">
                         <span className="text-sm font-medium text-gray-800 max-w-[140px] truncate block">
@@ -542,6 +604,11 @@ export const AccountingTab = ({
                         <span className={`text-sm font-bold whitespace-nowrap ${tx.disbursed ? 'text-blue-700' : 'text-amber-700'}`}>
                           {fmt(agentShare)}
                         </span>
+                        {tx.provider && Number(tx.totalDeductions ?? 0) > Number(tx.profit ?? 0) && (
+                          <span className="text-xs text-gray-400 block whitespace-nowrap">
+                            after {fmt(Number(tx.totalDeductions) - Number(tx.profit ?? 0))} fees
+                          </span>
+                        )}
                       </td>
                       {/* Date */}
                       <td className="px-4 py-3">
@@ -555,14 +622,19 @@ export const AccountingTab = ({
                       {/* Status */}
                       <td className="px-4 py-3">
                         <DisbursementBadge tx={tx} />
-                        {!tx.disbursed && (
+                        {!tx.disbursed && !tx.provider && (
                           <p className="text-xs text-amber-600 mt-1">Agent not paid</p>
+                        )}
+                        {tx.provider && (
+                          <p className="text-xs text-gray-400 mt-1 whitespace-nowrap">
+                            {tx.provider === 'paystack' ? 'Auto: Paystack split' : 'Auto: M-Pesa payout'}
+                          </p>
                         )}
                       </td>
                       {/* Actions */}
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {!tx.disbursed && (
+                          {!tx.disbursed && !tx.provider && (
                             <button
                               onClick={() => setConfirmTx(tx)}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 transition-colors whitespace-nowrap"

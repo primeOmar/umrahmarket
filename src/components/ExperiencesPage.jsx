@@ -212,7 +212,7 @@ const ExperiencesPage = () => {
               <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wider mb-6">Our Journey</p>
               <div className="max-w-lg mx-auto text-left">
                 <Milestone year="2026" title="Platform launched"          desc="Beta launched in Kenya  vetted agencies " />
-                <Milestone year="2026" title="Pilgrim protection escrow" desc="We implemented a secure escrow system so pilgrim payments are only released to agents after check-in." />
+                <Milestone year="2026" title="Secure split payments" desc="We introduced automated settlement through licensed payment providers, so every pilgrim payment is tracked from checkout to the agency's account." />
               </div>
             </div>
 
@@ -255,7 +255,7 @@ const ExperiencesPage = () => {
                   { icon: Building2,      title: 'Hotel Contract Review',        body: 'Agents must submit signed hotel contracts. We verify star ratings and distances from the Haram independently.' },
                   { icon: BadgeCheck,     title: 'Financial Standing Check',     body: 'Bank references and a refundable agent deposit ensure agencies can honour commitments even if something goes wrong.' },
                   { icon: ClipboardCheck, title: 'Package Accuracy Audit',       body: 'Inclusions listed on every package—visa, transport, meals—are verified against signed agent documentation.' },
-                  { icon: Lock,           title: 'Payment Escrow Protection',    body: 'Pilgrim payments are held in escrow until departure is confirmed. Agents receive disbursement after check-in.' },
+                  { icon: Lock,           title: 'Secure Licensed Payments',     body: 'Payments are processed by licensed providers and paid out only to verified agencies. Every transaction is recorded, reconciled and receipted.' },
                   { icon: TrendingUp,     title: 'Ongoing Rating Monitoring',    body: 'Packages with 3+ negative reviews trigger an automatic audit. Agencies below 3.5★ are suspended pending review.' },
                 ].map((item, i) => (
                   <TrustBadge key={i} {...item} />

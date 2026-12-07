@@ -211,6 +211,11 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
   const [cardLoading, setCardLoading] = useState(false);
   const [orderTrackingId, setOrderTrackingId] = useState(null);
 
+  // Paystack (additional provider; PesaPal card above is unchanged)
+  const [providerOptions, setProviderOptions] = useState(null);   // from GET /payments/providers
+  const [paystackRef, setPaystackRef] = useState(null);
+  const [paystackLoading, setPaystackLoading] = useState(false);
+
   // mpesa
   const [phone,      setPhone]      = useState('');
   const [phoneErr,   setPhoneErr]   = useState('');
@@ -297,7 +302,7 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
 
   useEffect(() => {
     if (!user?.id || !pkg?.id || !travelerQueue.length) return;
-    if (['success', 'processing', 'card-waiting', 'polling', 'nationality-blocked'].includes(step)) {
+    if (['success', 'processing', 'card-waiting', 'paystack-waiting', 'polling', 'nationality-blocked'].includes(step)) {
       clearPendingBookingFlow(user.id);
       return;
     }
@@ -435,7 +440,7 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
   // hard-kick the user to '/' right as they land on the dashboard). Only
   // truly released on unmount (component actually closing/navigating away).
   useEffect(() => {
-    if (['card-waiting', 'processing', 'polling', 'success'].includes(step)) {
+    if (['card-waiting', 'paystack-waiting', 'processing', 'polling', 'success'].includes(step)) {
       paymentGuard.start();
     } else {
       paymentGuard.end();
@@ -482,6 +487,8 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
     setPhoneErr('');
     setCardLoading(false);
     setOrderTrackingId(null);
+    setPaystackLoading(false);
+    setPaystackRef(null);
   };
 
   const pkgRef = `UMRAH-${pkg.id.slice(-8).toUpperCase()}`;
@@ -689,6 +696,97 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
     return () => { clearTimeout(first); clearInterval(interval); };
   }, [step, orderTrackingId, pollCardStatus]);
 
+  // ── PAYSTACK (additional provider, independent of the Pesapal card flow) ──
+  // Which methods to offer comes from GET /payments/providers. If that call
+  // fails (e.g. an older backend), only the card option shows, exactly as
+  // before. Paystack only appears once an admin has enabled it.
+  useEffect(() => {
+    if (step !== 'select') return;
+    let cancelled = false;
+    request({ method: 'get', url: `/payments/providers?currency=${currency}` })
+      .then((res) => { if (!cancelled) setProviderOptions(res.data?.options || null); })
+      .catch(() => { if (!cancelled) setProviderOptions(null); });
+    return () => { cancelled = true; };
+  }, [step, currency]);
+
+  const paystackAvailable = !!providerOptions?.some((o) => o.code === 'paystack');
+
+  const handlePaystackPay = async () => {
+    if (!fxRate) {
+      setErrorMsg('Exchange rate is still loading — please wait a moment and try again.');
+      setStep('error');
+      return;
+    }
+    setPaystackLoading(true);
+    setStep('processing');
+    try {
+      const res = await request({
+        method: 'post',
+        url:    '/payments/paystack/initialize',
+        data:   { packageId: pkg.id, currency, travelers },
+      });
+      if (!res.data?.success) throw new Error(res.data?.message || 'Failed to initiate payment');
+      setPaystackRef(res.data.reference);
+      window.open(res.data.authorizationUrl, '_blank', 'noopener,noreferrer');
+      setStep('paystack-waiting');
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || err.message || 'Could not start the payment. Please try again.');
+      setStep('error');
+    } finally {
+      setPaystackLoading(false);
+    }
+  };
+
+  const verifyPaystack = async () => {
+    if (!paystackRef) return;
+    setPaystackLoading(true);
+    setStep('processing');
+    try {
+      const res = await request({
+        method: 'post',
+        url:    '/payments/paystack/verify',
+        data:   { reference: paystackRef, packageId: pkg.id },
+      });
+      if (!res.data?.success) throw new Error(res.data?.message || 'Verification failed');
+      if (res.data.status === 'PENDING') {
+        setStep('paystack-waiting');
+        return;
+      }
+      setStep('success');
+      if (res.data.booking) setSuccessBooking(res.data.booking);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || err.message || 'Payment verification failed. Contact support if you were charged.');
+      setStep('error');
+    } finally {
+      setPaystackLoading(false);
+    }
+  };
+
+  const paystackPollsRef = useRef(0);
+  useEffect(() => {
+    if (step !== 'paystack-waiting' || !paystackRef) return;
+    paystackPollsRef.current = 0;
+    const MAX_ATTEMPTS = 20;   // same cadence as the card flow: 20s, then every 10s, ~3.5 min
+    const tick = async () => {
+      if (paystackPollsRef.current >= MAX_ATTEMPTS) return;
+      paystackPollsRef.current += 1;
+      try {
+        const res = await request({
+          method: 'post',
+          url:    '/payments/paystack/verify',
+          data:   { reference: paystackRef, packageId: pkg.id },
+        });
+        if (res.data?.success && res.data.status !== 'PENDING') {
+          setStep('success');
+          if (res.data.booking) setSuccessBooking(res.data.booking);
+        }
+      } catch { /* transient — the next poll or the manual button retries */ }
+    };
+    const first = setTimeout(tick, 20000);
+    const interval = setInterval(tick, 10000);
+    return () => { clearTimeout(first); clearInterval(interval); };
+  }, [step, paystackRef, pkg.id]);
+
   // Auto-continue a few seconds after success, so confirming the booking
   // doesn't require an extra click — falls through to the same handleClose()
   // → onSuccess() → dashboard redirect as the manual "Continue" button.
@@ -710,6 +808,22 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
     return norm;
   };
 
+  // M-Pesa now uses the Safaricom provider (D1/D3): the customer sees the
+  // package price + M-Pesa transaction fee before paying. The quote comes
+  // from the server; nothing here is trusted for the amount charged.
+  const [mpesaQuote, setMpesaQuote] = useState(null);
+  const [mpesaQuoteError, setMpesaQuoteError] = useState('');
+  useEffect(() => {
+    if (step !== 'mpesa') return;
+    let cancelled = false;
+    setMpesaQuote(null);
+    setMpesaQuoteError('');
+    request({ method: 'post', url: '/payments/safaricom/quote', data: { packageId: pkg.id, travelers } })
+      .then((res) => { if (!cancelled) setMpesaQuote(res.data); })
+      .catch((err) => { if (!cancelled) setMpesaQuoteError(err.response?.data?.message || err.message || 'M-Pesa is unavailable right now.'); });
+    return () => { cancelled = true; };
+  }, [step, pkg.id, travelers]);
+
   const handleMpesaPay = async () => {
     const normPhone = validatePhone();
     if (!normPhone) return;
@@ -722,11 +836,9 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
     try {
       const res = await request({
         method: 'post',
-        url: '/payments/mpesa/initiate',
-        // M-Pesa STK push always settles in KES (Safaricom requirement) regardless
-        // of the display currency picked above — we still send `currency` +
-        // the live-rate `amountKes` for consistency/logging with the card flow.
-        data: { packageId: pkg.id, phone: normPhone, currency, amountKes: totalKes, travelers },
+        url: '/payments/safaricom/initiate',
+        // Always KES. The server computes price + fee itself.
+        data: { packageId: pkg.id, phone: normPhone, travelers },
       });
       if (!res.data?.success) throw new Error(res.data?.message || 'STK push failed');
       setCheckoutId(res.data.checkoutRequestId);
@@ -753,7 +865,7 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
         return;
       }
       try {
-        const res = await request({ method: 'get', url: `/payments/mpesa/status/${cid}` });
+        const res = await request({ method: 'get', url: `/payments/safaricom/status/${cid}` });
         const { status, booking } = res.data;
         if (status === 'SUCCESS') {
           clearInterval(pollRef.current);
@@ -761,7 +873,7 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
           if (booking) setSuccessBooking(booking);
         } else if (status === 'FAILED' || status === 'CANCELLED') {
           clearInterval(pollRef.current);
-          setErrorMsg(res.data.resultDesc || 'Payment was not completed.');
+          setErrorMsg(res.data.message || res.data.resultDesc || 'Payment was not completed.');
           setStep('error');
         }
       } catch { /* keep polling on transient network errors */ }
@@ -1200,6 +1312,37 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
                 </div>
               </button>
 
+              {/* M-Pesa (Safaricom provider): shown only when an admin has enabled
+                  it and the client pays in KES. The original button below stays
+                  commented out. */}
+              {currency === 'KES' && providerOptions?.some((o) => o.code === 'safaricom') && (
+                <button onClick={() => setStep('mpesa')}
+                  className="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-gray-200 hover:border-green-400 hover:bg-green-50/40 transition-all group text-left">
+                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-green-500 to-green-700 flex items-center justify-center flex-shrink-0 shadow-lg shadow-green-100 group-hover:scale-105 transition-transform">
+                    <span className="text-white font-black text-[10px] leading-none text-center">M<br />PESA</span>
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-semibold text-gray-900 text-sm">M-Pesa</p>
+                    <p className="text-xs text-gray-500 mt-0.5">STK push to your phone. M-Pesa fee added at checkout</p>
+                  </div>
+                </button>
+              )}
+
+              {/* Paystack: shown only when the backend lists it (admin-enabled,
+                  keys configured). Card via Pesapal above is always offered. */}
+              {paystackAvailable && (
+                <button onClick={() => setStep('paystack')}
+                  className="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-gray-200 hover:border-sky-400 hover:bg-sky-50/40 transition-all group text-left">
+                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 flex items-center justify-center flex-shrink-0 shadow-lg shadow-sky-100 group-hover:scale-105 transition-transform">
+                    <Lock className="h-5 w-5 text-white" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-semibold text-gray-900 text-sm">Pay with Paystack</p>
+                    <p className="text-xs text-gray-500 mt-0.5">Card, M-Pesa and more on Paystack's secure page</p>
+                  </div>
+                </button>
+              )}
+
               {/* M-Pesa only settles in KES (Safaricom requirement) — hidden
                   when the client has chosen to pay in USD. They still see
                   why, rather than the option just silently disappearing. */}
@@ -1323,6 +1466,71 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
             </div>
           )}
 
+          {/* ══ PAYSTACK (hosted checkout) ══ */}
+          {step === 'paystack' && (
+            <div className="space-y-4">
+              <BackBtn />
+              <div className="bg-sky-50 border border-sky-100 rounded-xl p-4 space-y-2">
+                <div className="flex items-center gap-2">
+                  <Shield className="h-4 w-4 text-sky-600 flex-shrink-0" />
+                  <p className="text-sm font-semibold text-sky-900">Secure hosted checkout</p>
+                </div>
+                <ul className="text-xs text-sky-800 space-y-1 ml-5 list-disc">
+                  <li>Clicking "Pay" opens Paystack's secure payment page in a new tab.</li>
+                  <li>Your payment details are entered on Paystack's PCI-DSS certified page — we <strong>never</strong> see them.</li>
+                  <li>After paying, return here and click <strong>"I've paid"</strong> to confirm your booking.</li>
+                </ul>
+              </div>
+              <button
+                onClick={handlePaystackPay}
+                disabled={paystackLoading || !fxRate}
+                className="w-full py-4 rounded-2xl font-bold text-white text-base flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                style={{ background: 'linear-gradient(135deg,#059669,#0d9488)' }}
+              >
+                {paystackLoading
+                  ? <><Loader2 className="h-4 w-4 animate-spin" /> Preparing checkout…</>
+                  : !fxRate
+                    ? <><Loader2 className="h-4 w-4 animate-spin" /> Loading rate…</>
+                    : <><Lock className="h-4 w-4" /> Pay {fmtSelected(totalUSD)} via Paystack</>
+                }
+              </button>
+            </div>
+          )}
+
+          {/* ══ PAYSTACK WAITING — user is on the Paystack tab ══ */}
+          {step === 'paystack-waiting' && (
+            <div className="py-8 flex flex-col items-center gap-5 text-center">
+              <div className="w-20 h-20 rounded-full bg-sky-100 flex items-center justify-center">
+                <Lock className="h-10 w-10 text-sky-600" />
+              </div>
+              <div>
+                <p className="font-bold text-gray-900 text-lg">Complete payment in the new tab</p>
+                <p className="text-sm text-gray-500 mt-1">Finish paying on the Paystack page.</p>
+                <p className="text-xs text-gray-400 mt-2">We'll confirm automatically — or click below once you're done.</p>
+              </div>
+              <div className="w-full space-y-3">
+                <div className="flex items-center justify-center gap-2 text-xs text-gray-400">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Checking payment status…
+                </div>
+                <button
+                  onClick={verifyPaystack}
+                  disabled={paystackLoading}
+                  className="w-full py-4 rounded-2xl font-bold text-white text-base flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                  style={{ background: 'linear-gradient(135deg,#059669,#0d9488)' }}
+                >
+                  {paystackLoading
+                    ? <><Loader2 className="h-4 w-4 animate-spin" /> Verifying…</>
+                    : <><CheckCircle className="h-4 w-4" /> I've paid — confirm my booking</>
+                  }
+                </button>
+                <button onClick={goBack} className="w-full py-2 text-sm text-gray-500 hover:text-gray-700 transition-colors">
+                  Cancel and go back
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* ══ MPESA ══ */}
           {step === 'mpesa' && (
             <div className="space-y-5">
@@ -1350,15 +1558,33 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
                 <p className="text-xs text-gray-400 mt-1">e.g. 0712 345 678 → enter 712345678</p>
               </Field>
 
+              {/* Price breakdown: the M-Pesa fee is paid on top of the package price */}
+              {mpesaQuote ? (
+                <div className="border border-gray-200 rounded-xl p-3 text-sm space-y-1">
+                  <div className="flex justify-between text-gray-600"><span>Package price</span><span>KES {Number(mpesaQuote.packagePrice).toLocaleString('en-KE')}</span></div>
+                  <div className="flex justify-between text-gray-600"><span>M-Pesa transaction fee</span><span>KES {Number(mpesaQuote.collectionFee).toLocaleString('en-KE')}</span></div>
+                  <div className="flex justify-between font-bold text-gray-900 border-t border-gray-100 pt-1"><span>Total to pay</span><span>KES {Number(mpesaQuote.total).toLocaleString('en-KE')}</span></div>
+                  {mpesaQuote.overLimit && (
+                    <p className="text-xs text-red-600 pt-1">
+                      M-Pesa allows at most KES {Number(mpesaQuote.maxPerTransaction).toLocaleString('en-KE')} per payment. Please pay by card instead.
+                    </p>
+                  )}
+                </div>
+              ) : mpesaQuoteError ? (
+                <p className="text-xs text-red-600">{mpesaQuoteError}</p>
+              ) : (
+                <p className="text-xs text-gray-400 flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Calculating total…</p>
+              )}
+
               <div className="flex items-start gap-2 text-xs text-gray-600 bg-amber-50 border border-amber-100 rounded-xl p-3">
                 <Info className="h-4 w-4 text-amber-500 flex-shrink-0 mt-0.5" />
                 Do <strong className="mx-0.5">not</strong> share your M-Pesa PIN with anyone.
               </div>
 
-              <button onClick={handleMpesaPay} disabled={phone.length < 9 || !fxRate}
+              <button onClick={handleMpesaPay} disabled={phone.length < 9 || !fxRate || !mpesaQuote || mpesaQuote.overLimit}
                 className="w-full py-4 rounded-2xl font-bold text-white text-base transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                 style={{ background: 'linear-gradient(135deg,#16a34a,#15803d)' }}>
-                {fxRate ? `Send STK Push — ${fmtKes(totalUSD)}` : 'Loading rate…'}
+                {mpesaQuote ? `Send STK Push — KES ${Number(mpesaQuote.total).toLocaleString('en-KE')}` : 'Loading total…'}
               </button>
             </div>
           )}

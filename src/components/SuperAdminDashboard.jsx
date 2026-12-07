@@ -5,7 +5,7 @@ import {
   Download, RefreshCw, CheckCircle, XCircle, Loader, AlertTriangle,
   Eye, EyeOff, Lock, MapPin, BookOpen, ExternalLink,
   HelpCircle, Flag, MessagesSquare,ChartNoAxesCombined,
-  Mail, Send, CheckSquare, Square, Newspaper
+  Mail, Send, CheckSquare, Square, Newspaper, CreditCard
 } from 'lucide-react';
 import KshIcon from '../savings/KshIcon';
 import SavingsAdminTab from '../savings/SavingsAdminTab';
@@ -13,6 +13,7 @@ import toast from 'react-hot-toast';
 import { format, formatDistanceToNow } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { AccountingTab } from './AccountingTab';
+import PaymentsAdminTab from './PaymentsAdminTab';
 import ResourcesTab from './resources/ResourcesTab';
 import PublicChatTab, { usePublicChatUnread } from '../publicchat/PublicChatTab'
 import ComplaintsTab from '../complains/ComplaintsTab'
@@ -110,6 +111,20 @@ const saJson = async (res) => {
     throw new Error(err.message || err.error || `HTTP ${res.status}`);
   }
   return res.json();
+};
+
+// JSON request for the Payments tab. Module-level, so its identity is stable.
+// Errors carry the HTTP status and response body (e.g. body.code).
+const saRequest = async (method, url, body) => {
+  const res = await saFetch(url, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.message || data.error || `HTTP ${res.status}`);
+    err.status = res.status;
+    err.body = data;
+    throw err;
+  }
+  return data;
 };
 
 // ─── Per-item "viewed" helpers ────────────────────────────────────────────────
@@ -697,6 +712,7 @@ const navItems = [
   { id: 'whatsapp',   label: 'WhatsApp',      icon: Send },
   { id: 'audit',      label: 'Audit Logs',   icon: Activity },
   { id: 'accounting', label: 'Accounting',   icon: TrendingUp },
+  { id: 'payments',   label: 'Payments',     icon: CreditCard },
   { id: 'savings',    label: 'Lipa Mdogo Mdogo', icon: KshIcon },
   { id: 'settings',   label: 'Settings',     icon: Settings },
 ];
@@ -885,6 +901,7 @@ const navItems = [
     }}
   />
 )}
+          {activeTab === 'payments'  && <PaymentsAdminTab request={saRequest} agents={agents} />}
           {activeTab === 'settings'  && <SettingsTab superadmin={superadmin} onLogout={handleLogout} />}
         </main>
       </div>

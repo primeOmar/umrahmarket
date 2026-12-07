@@ -24,7 +24,6 @@ const AgentProfileSettings = ({ logoUrl: logoUrlProp, onLogoUpdated } = {}) => {
     bio: '',
     yearsExperience: '',
     specialties: [],
-    websiteUrl: '',
     officeMapsUrl: '',
     logoUrl: logoUrlProp || '',
   });
@@ -42,7 +41,6 @@ const AgentProfileSettings = ({ logoUrl: logoUrlProp, onLogoUpdated } = {}) => {
             bio: p.bio || '',
             yearsExperience: p.yearsExperience ?? '',
             specialties: p.specialties || [],
-            websiteUrl: p.websiteUrl || '',
             officeMapsUrl: p.officeMapsUrl || '',
             logoUrl: p.logoUrl || '',
           });
@@ -133,7 +131,6 @@ const AgentProfileSettings = ({ logoUrl: logoUrlProp, onLogoUpdated } = {}) => {
         bio: form.bio,
         yearsExperience: form.yearsExperience === '' ? null : Number(form.yearsExperience),
         specialties: form.specialties,
-        websiteUrl: form.websiteUrl,
         officeMapsUrl: form.officeMapsUrl,
         // Skip sending a transient blob: preview URL if Save is clicked
         // while a logo upload is still in flight — that's not a real,
@@ -236,16 +233,7 @@ const AgentProfileSettings = ({ logoUrl: logoUrlProp, onLogoUpdated } = {}) => {
               className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
-          {/* <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Website (optional)</label>
-            <input
-              type="url"
-              value={form.websiteUrl}
-              onChange={set('websiteUrl')}
-              placeholder="https://youragency.com"
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div> */}
+          {/* No website link: agencies may not send pilgrims to book on their own sites. */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Office Location (Google Maps link)</label>
             <input
