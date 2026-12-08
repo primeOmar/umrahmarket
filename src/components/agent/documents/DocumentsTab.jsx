@@ -615,7 +615,7 @@ const DocumentCard = ({ doc, staged, onFile, onClearStaged, onUpload, uploading,
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-const DocumentsTab = ({ agentId }) => {
+const DocumentsTab = ({ agentId, onUploaded }) => {
   // docs: keyed by doc type, holds { status, path, publicUrl, uploadedAt, rejectionReason }
   const [docs,        setDocs]        = useState({});
   const [staged,      setStaged]      = useState({});   // { key: File }
@@ -729,6 +729,7 @@ const DocumentsTab = ({ agentId }) => {
       setSuccessMsg(`${DOC_TYPES.find(d => d.key === key)?.label} uploaded successfully.`);
       setTimeout(() => setSuccessMsg(''), 5000);
       fetchDocs();
+      onUploaded?.(key);
 
     } catch (err) {
       setGlobalError(`Upload error: ${err.message}`);

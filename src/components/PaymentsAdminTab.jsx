@@ -16,6 +16,7 @@ import {
   Plus, X, Clock, Landmark,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { PayoutSubmissionsSection } from './superadmin/AgentPayoutReview';
 
 const fmtKes = (n) => (n == null ? '—' : `KES ${Number(n).toLocaleString('en-KE', { minimumFractionDigits: 2 })}`);
 const fmtDate = (v) => (v ? new Date(v).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
@@ -369,7 +370,9 @@ const PayoutsSection = ({ request }) => {
 // ── Paystack subaccounts ────────────────────────────────────────────────────
 const SubaccountsSection = ({ request, agents }) => {
   const list = useLoad(request, '/superadmin/payments/paystack/subaccounts');
-  const [form, setForm] = useState({ agentId: '', currency: 'KES', businessName: '', settlementBank: '', accountNumber: '', contactEmail: '' });
+  const [form, setForm] = useState({ agentId: '', currency: 'KES', businessName: '', settlementBank: '', accountNumber: '', contactEmail: '', subaccountCode: '' });
+  // 'link': attach a subaccount already created in the Paystack dashboard (works in Test mode).
+  const [mode, setMode] = useState('link');
   const banks = useLoad(request, `/superadmin/payments/paystack/banks?currency=${form.currency}`);
   const [saving, setSaving] = useState(false);
 
@@ -377,9 +380,13 @@ const SubaccountsSection = ({ request, agents }) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await request('POST', '/superadmin/payments/paystack/subaccounts', form);
-      toast.success('Paystack subaccount saved');
-      setForm((f) => ({ ...f, businessName: '', settlementBank: '', accountNumber: '', contactEmail: '' }));
+      const { subaccountCode, ...createFields } = form;
+      const body = mode === 'link'
+        ? { agentId: form.agentId, currency: form.currency, subaccountCode: subaccountCode.trim() }
+        : createFields;
+      await request('POST', '/superadmin/payments/paystack/subaccounts', body);
+      toast.success(mode === 'link' ? 'Paystack subaccount linked' : 'Paystack subaccount saved');
+      setForm((f) => ({ ...f, businessName: '', settlementBank: '', accountNumber: '', contactEmail: '', subaccountCode: '' }));
       list.reload();
     } catch (err) { toast.error(err.message); } finally { setSaving(false); }
   };
@@ -388,6 +395,17 @@ const SubaccountsSection = ({ request, agents }) => {
   return (
     <Card title="Paystack agency subaccounts" subtitle="Paystack sends each agency's share (after the 3.5% commission and the Paystack fee) straight to this bank account. One per agency per currency.">
       <ErrorNote error={list.error} />
+      <div className="flex gap-2 mb-3">
+        {[['link', 'Link existing code'], ['create', 'Create new']].map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setMode(id)}
+            className={`${btnCls} ${mode === id ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>{label}</button>
+        ))}
+      </div>
+      {mode === 'link' && (
+        <p className="text-xs text-gray-500 mb-3">
+          Create the subaccount in the Paystack dashboard (Settings → Subaccounts; switch to Test mode for sandbox), then paste its <span className="font-mono">ACCT_…</span> code here. The currency must match the subaccount's.
+        </p>
+      )}
       <form onSubmit={save} className="grid sm:grid-cols-3 lg:grid-cols-7 gap-3 items-end mb-4">
         <Field label="Agency">
           <select required value={form.agentId} onChange={(e) => setForm({ ...form, agentId: e.target.value })} className={inputCls}>
@@ -400,6 +418,9 @@ const SubaccountsSection = ({ request, agents }) => {
             <option value="KES">KES</option><option value="USD">USD</option>
           </select>
         </Field>
+        {mode === 'link' ? (
+          <Field label="Subaccount code"><input required pattern="ACCT_[A-Za-z0-9]+" placeholder="ACCT_xxxxxxxx" value={form.subaccountCode} onChange={(e) => setForm({ ...form, subaccountCode: e.target.value.trim() })} className={`${inputCls} font-mono`} /></Field>
+        ) : (<>
         <Field label="Business name"><input required value={form.businessName} onChange={(e) => setForm({ ...form, businessName: e.target.value })} className={inputCls} /></Field>
         <Field label="Bank">
           <select required value={form.settlementBank} onChange={(e) => setForm({ ...form, settlementBank: e.target.value })} className={inputCls}>
@@ -409,6 +430,7 @@ const SubaccountsSection = ({ request, agents }) => {
         </Field>
         <Field label="Account number"><input required value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.target.value.trim() })} className={inputCls} /></Field>
         <Field label="Contact email"><input type="email" value={form.contactEmail} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} className={inputCls} /></Field>
+        </>)}
         <button disabled={saving} className={`${btnCls} bg-blue-600 text-white hover:bg-blue-700 justify-center`}>
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Landmark className="w-4 h-4" />}Save
         </button>
@@ -430,6 +452,7 @@ const SubaccountsSection = ({ request, agents }) => {
 // ── Tab ─────────────────────────────────────────────────────────────────────
 const SECTIONS = [
   { id: 'providers', label: 'Payment methods' },
+  { id: 'agency-details', label: 'Agency payout details' },
   { id: 'payouts', label: 'M-Pesa payout review' },
   { id: 'accounts', label: 'M-Pesa payout accounts' },
   { id: 'tariffs', label: 'M-Pesa tariffs & settings' },
@@ -455,6 +478,7 @@ export default function PaymentsAdminTab({ request, agents = [] }) {
         ))}
       </div>
       {section === 'providers' && <ProvidersSection request={request} />}
+      {section === 'agency-details' && <PayoutSubmissionsSection request={request} />}
       {section === 'payouts' && <PayoutsSection request={request} />}
       {section === 'accounts' && <PayoutAccountsSection request={request} agents={agents} />}
       {section === 'tariffs' && <TariffsSection request={request} />}

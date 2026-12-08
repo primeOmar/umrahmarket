@@ -25,7 +25,8 @@ import AgentAccountingTab from './AgentAccountingTab';
 import OfficeLocationModal from './OfficeLocationModal';
 import AgentProfileSettings from './AgentProfileSettings';
 import { useBookingNotifications } from '../hooks/useBookingNotifications';
-import { getAgentVerificationStatus, requestDocumentReview, getMe, uploadAgentLogo } from '../api';
+import { getAgentVerificationStatus, requestDocumentReview, getMe, uploadAgentLogo, getMyPayoutDetails } from '../api';
+import PayoutDetailsModal from './agent/payout/PayoutDetailsModal';
 import umLogo from '../assets/umramarket.png';
 import EmailVerificationBanner from './EmailVerificationBanner';
 import { isEmailVerified } from '../utils/emailVerification';
@@ -1952,17 +1953,65 @@ const AgentDashboard = ({ user, onLogout }) => {
     try {
       const data = await getAgentVerificationStatus();
       setVerificationStatus(data);
+      return data;
     } catch (err) {
-      
+
       // Fail safe: if we can't confirm approval, treat as not-approved
       // rather than silently letting an unverified agent post a package.
       setVerificationStatus({ isApproved: false, hasUploadedDocuments: false, items: {} });
+      return null;
     } finally {
       setVerificationLoading(false);
     }
   };
 
   useEffect(() => { refreshVerificationStatus(); }, []);
+
+  // ── Payout details (bank / M-Pesa) prompt ────────────────────────────────
+  // Shown (1) right after the agent finishes uploading the required
+  // documents, (2) as the last step after creating a package, and (3) once
+  // per browser session on load for agents who already have documents but
+  // no payout details. "Remind me later" silences (3) for the session only;
+  // (1) and (2) are direct follow-ups to an action, so they always show
+  // while details are missing.
+  const PAYOUT_PROMPT_DISMISSED_KEY = 'um_payout_prompt_dismissed';
+  const [payoutModal, setPayoutModal] = useState(null); // null | 'documents' | 'package' | 'settings'
+  const [payoutSummary, setPayoutSummary] = useState(null);
+  const payoutPromptCheckedRef = useRef(false);
+
+  const fetchPayoutSummary = async () => {
+    try {
+      const res = await getMyPayoutDetails();
+      setPayoutSummary(res?.data ?? null);
+      return res?.data ?? null;
+    } catch {
+      return null; // unknown → never nag on a failed lookup
+    }
+  };
+
+  const promptPayoutIfMissing = async (context, { force = false } = {}) => {
+    if (!force && sessionStorage.getItem(PAYOUT_PROMPT_DISMISSED_KEY)) return;
+    const summary = await fetchPayoutSummary();
+    if (summary && !summary.hasAny) setPayoutModal(context);
+  };
+
+  const closePayoutModal = () => {
+    sessionStorage.setItem(PAYOUT_PROMPT_DISMISSED_KEY, '1');
+    setPayoutModal(null);
+  };
+
+  useEffect(() => {
+    if (verificationLoading || payoutPromptCheckedRef.current) return;
+    payoutPromptCheckedRef.current = true;
+    if (verificationStatus?.hasUploadedAllRequired) promptPayoutIfMissing('documents');
+    else fetchPayoutSummary();
+  }, [verificationLoading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Fired by DocumentsTab after every successful upload.
+  const handleDocumentUploaded = async () => {
+    const data = await refreshVerificationStatus();
+    if (data?.hasUploadedAllRequired) promptPayoutIfMissing('documents', { force: true });
+  };
 
   // ── Proactive "you haven't uploaded documents yet" prompt ────────────────
   // GATE COMMENTED OUT (see handleAttemptCreatePackage below): agents can
@@ -2197,7 +2246,10 @@ const AgentDashboard = ({ user, onLogout }) => {
   // Fired by CreatePackageModal after a successful create/edit/duplicate.
   // Refreshes both the sidebar package count and PackagesTab's own list.
   const handleSavePackage = (packageData) => {
-    
+    // Last step of creating a package: payout details, if none are on file.
+    // CreatePackageModal closes itself ~1.2s after saving; open after that.
+    setTimeout(() => promptPayoutIfMissing('package', { force: true }), 1300);
+
     getAgentPackages()
       .then((data) => {
         const list = Array.isArray(data) ? data : (data.packages ?? data.data ?? []);
@@ -2257,6 +2309,14 @@ const AgentDashboard = ({ user, onLogout }) => {
         onSave={handleSavePackage}
         mode={packageModalMode}
         initialPackage={editingPackage}
+      />
+
+      {/* Payout details (bank / M-Pesa) */}
+      <PayoutDetailsModal
+        isOpen={!!payoutModal}
+        context={payoutModal || 'settings'}
+        onClose={closePayoutModal}
+        onSaved={(summary) => setPayoutSummary(summary)}
       />
 
       {/* Verification gate — shown instead of CreatePackageModal when the
@@ -3005,7 +3065,28 @@ const AgentDashboard = ({ user, onLogout }) => {
                   </button>
                 </div>
               )}
-              <DocumentsTab agentId={profile?.id} />
+              <div className="flex items-center justify-between gap-4 rounded-2xl p-4 border border-gray-200 bg-white flex-wrap">
+                <div>
+                  <p className="text-sm font-semibold text-gray-900">Payout details</p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    {!payoutSummary
+                      ? 'Where we send the money from your bookings.'
+                      : !payoutSummary.hasAny
+                        ? 'Not added yet. Add M-Pesa or a bank account to receive payments.'
+                        : [payoutSummary.mpesa && `M-Pesa ${payoutSummary.mpesa.number} (${payoutSummary.mpesa.status})`,
+                           payoutSummary.bank && `${payoutSummary.bank.bankName} ${payoutSummary.bank.accountNumber} (${payoutSummary.bank.status})`]
+                          .filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setPayoutModal('settings')}
+                  className="flex-shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-white"
+                  style={{ background: `linear-gradient(135deg, ${UM_BRAND.emerald700}, ${UM_BRAND.emerald900})` }}
+                >
+                  {payoutSummary?.hasAny ? 'Manage' : 'Add payout details'}
+                </button>
+              </div>
+              <DocumentsTab agentId={profile?.id} onUploaded={handleDocumentUploaded} />
             </div>
           )}
 

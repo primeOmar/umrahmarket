@@ -14,6 +14,7 @@ import { format, formatDistanceToNow } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { AccountingTab } from './AccountingTab';
 import PaymentsAdminTab from './PaymentsAdminTab';
+import { AgentPayoutModal, PayoutStatusPill, usePayoutStatusByAgent } from './superadmin/AgentPayoutReview';
 import ResourcesTab from './resources/ResourcesTab';
 import PublicChatTab, { usePublicChatUnread } from '../publicchat/PublicChatTab'
 import ComplaintsTab from '../complains/ComplaintsTab'
@@ -1402,6 +1403,8 @@ const AgentsTab = ({ agents, searchQuery, onViewAgent }) => {
 
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [showComposeModal, setShowComposeModal] = useState(false);
+  const [payoutAgent, setPayoutAgent] = useState(null); // { id, name } whose payout details are open
+  const payoutStatus = usePayoutStatusByAgent(saRequest);
 
   const allFilteredSelected = filtered.length > 0 && filtered.every(a => selectedIds.has(a.id));
 
@@ -1452,7 +1455,7 @@ const AgentsTab = ({ agents, searchQuery, onViewAgent }) => {
                     : <Square className="h-4 w-4 text-gray-300" />}
                 </button>
               </th>
-              <Th>Agent</Th><Th>Email</Th><Th>Phone</Th><Th>Location</Th><Th>Status</Th><Th>Packages</Th><Th>Clients</Th><Th>Joined</Th>
+              <Th>Agent</Th><Th>Email</Th><Th>Phone</Th><Th>Location</Th><Th>Status</Th><Th>Payout details</Th><Th>Packages</Th><Th>Clients</Th><Th>Joined</Th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -1482,15 +1485,41 @@ const AgentsTab = ({ agents, searchQuery, onViewAgent }) => {
                   )}
                 </Td>
                 <Td><StatusBadge status={agent.status} /></Td>
+                <Td>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setPayoutAgent({ id: agent.id, name: agent.name }); }}
+                    className="flex flex-col items-start gap-1 text-left"
+                    aria-label={`Payout details for ${agent.name}`}
+                  >
+                    {payoutStatus.byAgent[agent.id] ? (
+                      <>
+                        {payoutStatus.byAgent[agent.id].mpesa && <PayoutStatusPill status={payoutStatus.byAgent[agent.id].mpesa} label="M-Pesa" />}
+                        {payoutStatus.byAgent[agent.id].bank && <PayoutStatusPill status={payoutStatus.byAgent[agent.id].bank} label="Bank" />}
+                      </>
+                    ) : (
+                      <span className="text-xs text-gray-400 hover:text-blue-600">Not added · View</span>
+                    )}
+                  </button>
+                </Td>
                 <Td>{agent.packageCount ?? 0}</Td>
                 <Td>{agent.clientCount ?? 0}</Td>
                 <Td className="text-gray-400">{agent.createdAt ? format(new Date(agent.createdAt), 'MMM d, yyyy') : '—'}</Td>
               </ObservedRow>
             ))}
-            {filtered.length === 0 && <EmptyRow colSpan={8} message="No agents found" />}
+            {filtered.length === 0 && <EmptyRow colSpan={10} message="No agents found" />}
           </tbody>
         </table>
       </TableWrapper>
+
+      {payoutAgent && (
+        <AgentPayoutModal
+          request={saRequest}
+          agentId={payoutAgent.id}
+          agentName={payoutAgent.name}
+          onClose={() => setPayoutAgent(null)}
+          onChanged={payoutStatus.reload}
+        />
+      )}
 
       {showComposeModal && (
         <BatchEmailModal

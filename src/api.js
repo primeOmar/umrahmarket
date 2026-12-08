@@ -511,6 +511,21 @@ export const uploadAgentLogo = (file) => {
   return request({ method: 'post', url: '/agents/me/logo', data: form }).then((r) => r.data);
 };
 
+// ─── Agent payout details (bank / M-Pesa) ───────────────────────────────────
+// The backend only ever returns masked numbers (last 4 digits) to the agent.
+// Saved details are reviewed by a superadmin before any payout uses them.
+export const getMyPayoutDetails = () =>
+  request({ method: 'get', url: '/agent-payout-details' }).then((r) => r.data);
+
+export const getPayoutBanks = (currency = 'KES') =>
+  request({ method: 'get', url: '/agent-payout-details/banks', params: { currency } }).then((r) => r.data);
+
+export const saveBankPayoutDetails = (payload) =>
+  request({ method: 'put', url: '/agent-payout-details/bank', data: payload }).then((r) => r.data);
+
+export const saveMpesaPayoutDetails = (payload) =>
+  request({ method: 'put', url: '/agent-payout-details/mpesa', data: payload }).then((r) => r.data);
+
 export default {
   registerClient, registerAgent, login, googleLogin,
   logout, refreshToken, getMe, requestPasswordReset,
