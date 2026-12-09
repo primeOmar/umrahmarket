@@ -11,6 +11,7 @@ import {
 } from "./Packageformcomponents";
 import toast from "./Toast";
 import { processPackageImages } from "./imageProcessing";
+import { ramadanInfo } from "../../../../utils/ramadan";
 
 const STEPS = ["Basic Info", "Hotels", "Pricing", "Itinerary", "Highlights & Photos"];
 
@@ -533,7 +534,30 @@ const LOCATION_LABELS = {
 // Revisit/parameterise this if the target market mix shifts.
 const SEO_TARGET_MARKET = "Kenya";
 
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// Ramadan trips: "Ramadan 2027 Umrah — Last 10 Days · 12-Day Package from
+// 27 Feb 2027 — Makkah & Madinah (5★ Hotels) | Book from Kenya". Mirrors the
+// server (utils/packageNaming.js), which makes the final name unique.
+function buildRamadanPackageName(form, ramadan) {
+  const [y, m, d] = form.available_from.slice(0, 10).split("-").map(Number);
+  const nights = parseInt(form.duration, 10);
+  let name = `Ramadan ${ramadan.year} Umrah — ${ramadan.label} · ${nights > 0 ? `${nights}-Day ` : ""}Package from ${d} ${SHORT_MONTHS[m - 1]} ${y}`;
+  const stars = Math.max(Number(form.makkah_hotel_rating) || 0, Number(form.madinah_hotel_rating) || 0);
+  for (const part of [
+    ` — ${LOCATION_LABELS[form.location] || LOCATION_LABELS.makkah_madinah}`,
+    stars ? ` (${stars}★ Hotels)` : "",
+    ` | Book from ${SEO_TARGET_MARKET}`,
+  ]) if (part && name.length + part.length <= 120) name += part;
+  return name;
+}
+
 function buildSeoPackageName(form) {
+  const ramadan = form.type !== "hajj" && form.available_from
+    ? ramadanInfo(form.available_from, form.available_to, parseInt(form.duration, 10))
+    : null;
+  if (ramadan) return buildRamadanPackageName(form, ramadan);
+
   const typeLabel = form.type === "hajj" ? "Hajj" : "Umrah";
   const locationLabel = LOCATION_LABELS[form.location] || LOCATION_LABELS.makkah_madinah;
 
@@ -1215,7 +1239,7 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
       setForm((p) => ({ ...p, name: generated }));
     }
   }, [
-    form.type, form.location, form.duration, form.available_from,
+    form.type, form.location, form.duration, form.available_from, form.available_to,
     form.makkah_hotel_rating, form.madinah_hotel_rating,
   ]); // eslint-disable-line
 

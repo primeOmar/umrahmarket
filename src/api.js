@@ -401,6 +401,19 @@ export const uploadAgentDocument = (key, file, agentId) => {
   return request({ method: 'post', url: '/documents', data: form }).then((r) => r.data);
 };
 
+// POST /api/documents with every staged document in one request.
+// staged: { incorporation?: File, tourism?: File, krapin?: File,
+//           director_id?: File, office_photo?: File[] }
+export const submitAgentDocuments = (staged, agentId) => {
+  const form = new FormData();
+  if (agentId) form.append('agentId', agentId);
+  for (const [key, value] of Object.entries(staged)) {
+    if (!value) continue;
+    (Array.isArray(value) ? value : [value]).forEach((f) => form.append(key, f));
+  }
+  return request({ method: 'post', url: '/documents', data: form }).then((r) => r.data);
+};
+
 // PATCH /api/documents/office-location — saves the agency's Google Maps
 // link alongside the office photo.
 export const saveOfficeMapsUrl = (mapsUrl) =>

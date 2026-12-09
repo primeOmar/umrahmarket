@@ -1,9 +1,9 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   FileText, Upload, CheckCircle, AlertCircle, Clock,
-  RefreshCw, Eye, X, Loader, CloudUpload, File, Camera, MapPin, Info, Link, ExternalLink, Save, Images, ChevronLeft, ChevronRight, Plus
+  RefreshCw, Eye, X, Loader, CloudUpload, File, Camera, MapPin, Info, Link, ExternalLink, Images, ChevronLeft, ChevronRight, Plus
 } from 'lucide-react';
-import { getAgentDocuments, uploadAgentDocument, saveOfficeMapsUrl } from '../../../api';
+import { getAgentDocuments, submitAgentDocuments, saveOfficeMapsUrl } from '../../../api';
 
 /**
  * DocumentsTab — Agent document upload/update UI
@@ -346,7 +346,7 @@ const OfficePhotoGallery = ({ photos }) => {
 
 // ─── DropZone ─────────────────────────────────────────────────────────────────
 
-const DropZone = ({ docKey, onFile, disabled }) => {
+const DropZone = ({ docKey, onFile, disabled, replace }) => {
   const [drag, setDrag]   = useState(false);
   const [error, setError] = useState('');
   const inputRef          = useRef(null);
@@ -390,7 +390,7 @@ const DropZone = ({ docKey, onFile, disabled }) => {
       >
         <CloudUpload className={`h-7 w-7 ${drag ? 'text-blue-500' : 'text-gray-300'}`} />
         <p className="text-xs text-gray-500 text-center">
-          <span className="font-medium text-blue-600">Click to upload</span> or drag & drop<br />
+          <span className="font-medium text-blue-600">{replace ? 'Click to replace' : 'Click to upload'}</span> or drag & drop<br />
           JPEG · PNG · WebP · PDF — max {MAX_MB} MB
         </p>
       </div>
@@ -409,36 +409,12 @@ const DropZone = ({ docKey, onFile, disabled }) => {
 
 // ─── DocumentCard ─────────────────────────────────────────────────────────────
 
-const DocumentCard = ({ doc, staged, onFile, onClearStaged, onUpload, uploading, onMapsUrlSave }) => {
+const DocumentCard = ({ doc, staged, onFile, onClearStaged, uploading, mapsUrl, onMapsUrlChange, mapsError }) => {
   const hasUploaded = !!doc.path;
   // office_photo staged is File[] ; others are File | null
   const isOfficePhoto = doc.key === 'office_photo';
   const hasPending  = isOfficePhoto ? (Array.isArray(staged) && staged.length > 0) : !!staged;
   const [showPreview, setShowPreview] = useState(false);
-  const [mapsUrl,    setMapsUrl]    = useState(doc.mapsUrl || '');
-  const [savingMaps, setSavingMaps] = useState(false);
-  const [mapsSaved,  setMapsSaved]  = useState(false);
-  const [mapsError,  setMapsError]  = useState('');
-
-  const onSaveMapsUrl = async () => {
-    if (!mapsUrl) return;
-    // Basic Google Maps URL validation
-    if (!mapsUrl.includes('google.com/maps') && !mapsUrl.includes('maps.app.goo.gl') && !mapsUrl.includes('goo.gl/maps')) {
-      setMapsError('Please paste a valid Google Maps link.');
-      return;
-    }
-    setSavingMaps(true);
-    setMapsError('');
-    try {
-      await onMapsUrlSave(mapsUrl);
-      setMapsSaved(true);
-      setTimeout(() => setMapsSaved(false), 4000);
-    } catch (err) {
-      setMapsError(err.message || 'Failed to save location.');
-    } finally {
-      setSavingMaps(false);
-    }
-  };
 
   return (
     <>
@@ -511,7 +487,8 @@ const DocumentCard = ({ doc, staged, onFile, onClearStaged, onUpload, uploading,
               <input
                 type="url"
                 value={mapsUrl}
-                onChange={e => { setMapsUrl(e.target.value); setMapsError(''); setMapsSaved(false); }}
+                onChange={e => onMapsUrlChange(e.target.value)}
+                disabled={uploading}
                 placeholder="https://maps.google.com/maps?q=..."
                 className="w-full pl-7 pr-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent"
               />
@@ -522,17 +499,8 @@ const DocumentCard = ({ doc, staged, onFile, onClearStaged, onUpload, uploading,
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             )}
-            <button
-              onClick={onSaveMapsUrl}
-              disabled={!mapsUrl || savingMaps}
-              className="flex items-center gap-1 px-3 py-2 text-xs font-medium bg-blue-500 hover:bg-blue-600 text-white rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {savingMaps ? <Loader className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
-              {mapsSaved ? 'Saved!' : 'Save'}
-            </button>
           </div>
           {mapsError && <p className="mt-1 text-[11px] text-red-500">{mapsError}</p>}
-          {mapsSaved && <p className="mt-1 text-[11px] text-green-600 flex items-center gap-1"><CheckCircle className="h-3 w-3" /> Location saved successfully.</p>}
           {doc.mapsUrl && !mapsUrl && (
             <p className="mt-1 text-[11px] text-gray-400 flex items-center gap-1">
               <MapPin className="h-3 w-3" /> Saved: <a href={doc.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline truncate">{doc.mapsUrl}</a>
@@ -575,39 +543,31 @@ const DocumentCard = ({ doc, staged, onFile, onClearStaged, onUpload, uploading,
               disabled={uploading}
             />
           ) : (
-            <DropZone docKey={doc.key} onFile={onFile} disabled={uploading} />
+            <DropZone docKey={doc.key} onFile={onFile} disabled={uploading} replace={hasUploaded} />
           )}
         </div>
       )}
 
-      {/* Actions */}
-      <div className="px-5 pb-5 flex items-center gap-2">
-        {hasUploaded && !isOfficePhoto && doc.publicUrl && (
-          <button
-            onClick={() => setShowPreview(true)}
-            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors font-medium text-gray-700"
-          >
-            <Eye className="h-4 w-4" /> View
-          </button>
-        )}
-
-        <button
-          onClick={() => onUpload(doc.key)}
-          disabled={!hasPending || uploading}
-          className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm rounded-xl font-medium transition-all ${
-            hasPending && !uploading
-              ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white shadow-md hover:shadow-lg hover:scale-[1.02]'
-              : 'bg-gray-100 text-gray-400 cursor-not-allowed'
-          }`}
-        >
-          {uploading
-            ? <><Loader className="h-4 w-4 animate-spin" /> Uploading…</>
-            : hasUploaded
-            ? <><RefreshCw className="h-4 w-4" /> {isOfficePhoto ? `Add ${Array.isArray(staged) ? staged.length : 0} Photo${Array.isArray(staged) && staged.length !== 1 ? 's' : ''}` : 'Update'}</>
-            : <><Upload className="h-4 w-4" /> {isOfficePhoto ? `Upload ${Array.isArray(staged) ? staged.length : 0} Photo${Array.isArray(staged) && staged.length !== 1 ? 's' : ''}` : 'Upload'}</>
-          }
-        </button>
-      </div>
+      {/* Actions — submitting happens once for all cards (see DocumentsTab) */}
+      {((hasUploaded && !isOfficePhoto && doc.publicUrl) || hasPending) && (
+        <div className="px-5 pb-5 flex items-center gap-2">
+          {hasUploaded && !isOfficePhoto && doc.publicUrl && (
+            <button
+              onClick={() => setShowPreview(true)}
+              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors font-medium text-gray-700"
+            >
+              <Eye className="h-4 w-4" /> View
+            </button>
+          )}
+          {hasPending && (
+            <span className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs rounded-xl font-medium bg-blue-50 text-blue-700">
+              {uploading
+                ? <><Loader className="h-3.5 w-3.5 animate-spin" /> Sending…</>
+                : <><CheckCircle className="h-3.5 w-3.5" /> {isOfficePhoto && hasUploaded ? 'New photos ready — replaces current ones' : 'Ready to submit'}</>}
+            </span>
+          )}
+        </div>
+      )}
     </div>
     </>
   );
@@ -619,7 +579,9 @@ const DocumentsTab = ({ agentId, onUploaded }) => {
   // docs: keyed by doc type, holds { status, path, publicUrl, uploadedAt, rejectionReason }
   const [docs,        setDocs]        = useState({});
   const [staged,      setStaged]      = useState({});   // { key: File }
-  const [uploading,   setUploading]   = useState({});   // { key: bool }
+  const [uploading,   setUploading]   = useState(false); // one submit for all
+  const [mapsUrl,     setMapsUrl]     = useState('');
+  const [mapsError,   setMapsError]   = useState('');
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [globalError, setGlobalError] = useState('');
   const [successMsg,  setSuccessMsg]  = useState('');
@@ -639,6 +601,7 @@ const DocumentsTab = ({ agentId, onUploaded }) => {
       // Expected shape: { success: true, data: { incorporation: { path, publicUrl, uploadedAt, status }, … } }
       if (json.success && json.data) {
         setDocs(json.data);
+        setMapsUrl(json.data.office_photo?.mapsUrl || '');
       } else {
         setDocs({});
       }
@@ -691,64 +654,74 @@ const DocumentsTab = ({ agentId, onUploaded }) => {
     });
   };
 
-  // ── Upload a single document (or multiple for office_photo) ─────────────────
-  const handleUpload = async (key) => {
-    const file = staged[key];
-    const isOfficePhoto = key === 'office_photo';
-    const files = isOfficePhoto ? (Array.isArray(file) ? file : []) : (file ? [file] : []);
-    if (files.length === 0) return;
+  // ── Staged items ────────────────────────────────────────────────────────────
+  const stagedKeys = DOC_TYPES
+    .map(d => d.key)
+    .filter(k => (k === 'office_photo' ? (Array.isArray(staged[k]) && staged[k].length > 0) : !!staged[k]));
+  const savedMapsUrl = docs.office_photo?.mapsUrl || '';
+  const mapsChanged  = mapsUrl.trim() !== '' && mapsUrl.trim() !== savedMapsUrl;
+  const hasChanges   = stagedKeys.length > 0 || mapsChanged;
 
-    setUploading(prev => ({ ...prev, [key]: true }));
+  const isValidMapsUrl = (u) =>
+    /^https:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(u);
+
+  // ── Submit everything staged in ONE request ─────────────────────────────────
+  // All files go to POST /api/documents together; the backend only updates
+  // the documents included, so earlier submissions are kept.
+  const handleSubmitAll = async () => {
+    if (!hasChanges || uploading) return;
     setGlobalError('');
     setSuccessMsg('');
+    setMapsError('');
 
+    if (mapsChanged && !isValidMapsUrl(mapsUrl.trim())) {
+      setMapsError('Please paste a valid Google Maps link.');
+      setGlobalError('Fix the Google Maps link, or clear it, before submitting.');
+      return;
+    }
+
+    const replacingVerified = stagedKeys
+      .filter(k => normaliseStatus(docs[k]?.status) === 'verified')
+      .map(k => DOC_TYPES.find(d => d.key === k)?.label);
+    if (replacingVerified.length > 0 && !window.confirm(
+      `${replacingVerified.join(', ')} ${replacingVerified.length > 1 ? 'are' : 'is'} already verified.\n\n` +
+      'Replacing it sends the new file back for review. Your account stays active while it is reviewed. Continue?'
+    )) return;
+
+    setUploading(true);
     try {
-      // BUG FIX: was fetch(`${API_BASE}/api/documents`, { credentials:
-      // 'include', body: formData }) — no Authorization header, so the
-      // backend's requireAuth middleware rejected it with "Access token
-      // required" even though the request itself was otherwise correct.
-      const json = await uploadAgentDocument(key, isOfficePhoto ? files : files[0], agentId);
-
-      if (!json.success) {
-        throw new Error(json.error || 'Upload failed');
+      if (stagedKeys.length > 0) {
+        const payload = Object.fromEntries(stagedKeys.map(k => [k, staged[k]]));
+        const json = await submitAgentDocuments(payload, agentId);
+        if (!json?.success) throw new Error(json?.error || 'Upload failed');
+        setStaged({});
       }
 
-      // Optimistically update local doc state
-      setDocs(prev => ({
-        ...prev,
-        [key]: {
-          ...(prev[key] || {}),
-          path:       (isOfficePhoto ? json.data?.[key]?.[0] : json.data?.[key]) || prev[key]?.path,
-          status:     'uploaded',
-          uploadedAt: new Date().toISOString(),
-        },
-      }));
+      if (mapsChanged) {
+        const json = await saveOfficeMapsUrl(mapsUrl.trim());
+        if (!json?.success) throw new Error(json?.error || 'Saving the office location failed');
+      }
 
-      // Clear staged file(s)
-      handleClearStaged(key);
-      setSuccessMsg(`${DOC_TYPES.find(d => d.key === key)?.label} uploaded successfully.`);
-      setTimeout(() => setSuccessMsg(''), 5000);
-      fetchDocs();
-      onUploaded?.(key);
-
+      const n = stagedKeys.length;
+      setSuccessMsg(
+        n > 0
+          ? `${n} document${n !== 1 ? 's' : ''} submitted for review.`
+          : 'Office location saved.'
+      );
+      setTimeout(() => setSuccessMsg(''), 6000);
+      await fetchDocs();
+      if (n > 0) onUploaded?.(stagedKeys);
     } catch (err) {
-      setGlobalError(`Upload error: ${err.message}`);
+      const status = err?.response?.status;
+      const serverMsg = err?.response?.data?.error || err?.response?.data?.message;
+      setGlobalError(
+        status === 429
+          ? (serverMsg || 'Too many submissions. Please wait a little and try again.')
+          : `Submit failed: ${serverMsg || err.message || 'network error'}. Your selected files are still here — try again.`
+      );
     } finally {
-      setUploading(prev => ({ ...prev, [key]: false }));
+      setUploading(false);
     }
-  };
-
-  // ── Save Google Maps URL ────────────────────────────────────────────────────
-  const handleSaveMapsUrl = async (url) => {
-    // BUG FIX: same missing-Bearer-token issue as fetchDocs/handleUpload —
-    // this previously used a cookie-only fetch() PATCH.
-    const json = await saveOfficeMapsUrl(url);
-    if (!json.success) throw new Error(json.error || 'Save failed');
-    // Reflect saved URL in local docs state
-    setDocs(prev => ({
-      ...prev,
-      office_photo: { ...(prev.office_photo || {}), mapsUrl: url },
-    }));
   };
 
   // ─── render ─────────────────────────────────────────────────────────────────
@@ -825,11 +798,46 @@ const DocumentsTab = ({ agentId, onUploaded }) => {
               staged={staged[doc.key] || null}
               onFile={handleFile}
               onClearStaged={handleClearStaged}
-              onUpload={handleUpload}
-              uploading={!!uploading[doc.key]}
-              onMapsUrlSave={doc.key === 'office_photo' ? handleSaveMapsUrl : undefined}
+              uploading={uploading}
+              mapsUrl={mapsUrl}
+              onMapsUrlChange={(v) => { setMapsUrl(v); setMapsError(''); setSuccessMsg(''); }}
+              mapsError={mapsError}
             />
           ))}
+        </div>
+      )}
+
+      {/* One submit for every section */}
+      {!loadingDocs && (
+        <div className="sticky bottom-4 z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-white border border-gray-200 rounded-2xl shadow-lg">
+          <p className="text-sm text-gray-600">
+            {hasChanges
+              ? <>
+                  <span className="font-semibold text-gray-900">
+                    {stagedKeys.length} document{stagedKeys.length !== 1 ? 's' : ''}
+                  </span>
+                  {mapsChanged && <> + office location</>} ready to submit
+                  {stagedKeys.length > 0 && (
+                    <span className="block text-xs text-gray-400">
+                      {stagedKeys.map(k => DOC_TYPES.find(d => d.key === k)?.label).join(' · ')}
+                    </span>
+                  )}
+                </>
+              : 'Select your documents above, then submit them all at once.'}
+          </p>
+          <button
+            onClick={handleSubmitAll}
+            disabled={!hasChanges || uploading}
+            className={`flex items-center justify-center gap-2 px-5 py-2.5 text-sm rounded-xl font-semibold transition-all ${
+              hasChanges && !uploading
+                ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white shadow-md hover:shadow-lg'
+                : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+            }`}
+          >
+            {uploading
+              ? <><Loader className="h-4 w-4 animate-spin" /> Submitting…</>
+              : <><Upload className="h-4 w-4" /> Submit documents for review</>}
+          </button>
         </div>
       )}
 
