@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
-  X, Upload, Trash2, Loader2, CheckCircle2, MapPin, Building2, Check, TrendingUp,
+  X, Upload, Trash2, Loader2, CheckCircle2, MapPin, Building2, Check,
   Sparkles, RefreshCw, ChevronDown, ChevronUp, Plus, CalendarClock, Clock, AlertCircle,
 } from "lucide-react";
 import { createPackage, updatePackage, getItinerary, saveItinerary } from "../services/packagesApi";
@@ -12,6 +12,7 @@ import {
 import toast from "./Toast";
 import { processPackageImages } from "./imageProcessing";
 import { ramadanInfo } from "../../../../utils/ramadan";
+import AgentPayoutNotice from "./AgentPayoutNotice";
 
 const STEPS = ["Basic Info", "Hotels", "Pricing", "Itinerary", "Highlights & Photos"];
 
@@ -189,8 +190,8 @@ const EMPTY = {
   // always the Kenyan (default) price. An agent can additionally opt in to
   // a different price for Tanzanian or Somali pilgrims; each has its own
   // adult price plus the same auto-calculated age tiers. A country with its
-  // toggle left off simply has no override and every pilgrim from that
-  // country pays the default (Kenyan) price.
+  // toggle left off has no price, and its pilgrims cannot book the package
+  // (the server refuses them: isCountryPricingAvailable).
   country_pricing_enabled: { TZ: false, SO: false },
   tz_price: "", tz_child_price: "", tz_minor_child_price: "", tz_infant_price: "", tz_price_tiers_confirmed: false,
   so_price: "", so_child_price: "", so_minor_child_price: "", so_infant_price: "", so_price_tiers_confirmed: false,
@@ -856,41 +857,11 @@ export const OptionGrid = ({ options, selected, onChange, color }) => {
   );
 };
 
-const PriceBreakdown = ({ price }) => {
-  const amt = parseFloat(price) || 0;
-  if (!amt) return null;
-  const fee = amt * 0.07;
-  const receives = amt * 0.93;
-  const fmt = (n) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return (
-    <div
-      className="rounded-2xl p-4 space-y-2 mt-1"
-      style={{ background: "#F0F8F0", border: "1px solid #C8DFC8" }}
-    >
-      <div className="flex items-center gap-2 mb-1">
-        <TrendingUp className="h-4 w-4" style={{ color: "#C9A84C" }} />
-        <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "#4a7c5f" }}>
-          Earnings breakdown (per booking)
-        </span>
-      </div>
-      <div className="flex justify-between text-sm">
-        <span style={{ color: "#4a7c5f" }}>Client pays</span>
-        <span className="font-semibold" style={{ color: "#0D3D2B" }}>${fmt(amt)}</span>
-      </div>
-      <div className="flex justify-between text-sm">
-        <span style={{ color: "#7aaa8a" }}>Platform fee 7%)</span>
-        <span className="font-semibold" style={{ color: "#dc2626" }}>−${fmt(fee)}</span>
-      </div>
-      <div
-        className="flex justify-between text-sm pt-2 mt-1"
-        style={{ borderTop: "1px solid #C8DFC8" }}
-      >
-        <span className="font-bold" style={{ color: "#0D3D2B" }}>You receive</span>
-        <span className="font-bold text-base" style={{ color: "#0D3D2B" }}>${fmt(receives)}</span>
-      </div>
-    </div>
-  );
-};
+// What comes out of each booking: one standard 6% for every way the pilgrim pays
+// (M-Pesa, Paystack, card, PesaPal, pay in bits, Lipa Mdogo Mdogo). Payment and
+// transfer costs are paid by Umrah Market out of that 6%. See AgentPayoutNotice
+// and src/paymentPlans/agentCut.js (mirrors the backend's agentCut policy).
+const PriceBreakdown = ({ price }) => <AgentPayoutNotice priceUsd={price} />;
 
 // ── Itinerary day editor (used inside Step 3) ──────────────────────────────
 
@@ -2005,9 +1976,9 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
                   Tanzania and/or Somalia pricing here to charge those
                   pilgrims a different amount; each works exactly like the
                   Kenyan pricing above (adult price + auto-calculated
-                  child/infant tiers + its own confirm checkbox). Any country
-                  left off simply has no override \u2014 those pilgrims pay the
-                  default price. */}
+                  child/infant tiers + its own confirm checkbox). A country
+                  left off has no price, and the server refuses bookings from
+                  its pilgrims (isCountryPricingAvailable). */}
               <div className="space-y-3">
                 <p className="text-xs font-bold uppercase tracking-wide" style={{ color: "#7aaa8a" }}>
                   Other Nationality Pricing (optional)
@@ -2036,7 +2007,7 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
                         />
                         <span className="text-sm font-bold" style={{ color: "#0D3D2B" }}>{flag} {label} pilgrims</span>
                         <span className="text-xs" style={{ color: "#7aaa8a" }}>
-                          {enabled ? "has its own price" : "pays the default price above"}
+                          {enabled ? "has its own price" : "off: these pilgrims cannot book this package"}
                         </span>
                       </label>
 

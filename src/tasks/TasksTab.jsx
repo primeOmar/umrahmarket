@@ -96,7 +96,7 @@ const reportDelivery = (delivery) => {
   });
   const summary = `Notified ${n} assignee${n !== 1 ? 's' : ''} in-app · Email ${emailOk}/${n} · WhatsApp ${waOk}/${n}`;
   if (problems.length === 0) toast.success(summary);
-  else toast(`${summary}\n\n${problems.join('\n')}`, { icon: '⚠️', duration: 10000, style: { whiteSpace: 'pre-line', maxWidth: 460 } });
+  else toast(`${summary}\n\n${problems.join('\n')}`, { icon: '⚠️', duration: 10000, style: { whiteSpace: 'pre-line', maxWidth: 'min(460px, calc(100vw - 2rem))' } });
 };
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -170,9 +170,24 @@ const NotificationBell = ({ onOpenTask }) => {
 
   useEffect(() => {
     const onClick = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
+    document.addEventListener('touchstart', onClick, { passive: true });
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('touchstart', onClick);
+      document.removeEventListener('keydown', onKey);
+    };
   }, []);
+
+  // Phones: the panel is a fixed sheet, so stop the page scrolling behind it.
+  useEffect(() => {
+    if (!open || window.matchMedia('(min-width: 640px)').matches) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [open]);
 
   const markAllRead = async () => {
     try { await tApi.post('/notifications/read-all'); setUnread(0); setItems(prev => prev.map(n => ({ ...n, is_read: true }))); }
@@ -189,7 +204,12 @@ const NotificationBell = ({ onOpenTask }) => {
 
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen(o => !o)} className="relative p-2 hover:bg-gray-100 rounded-lg transition-colors">
+      <button
+        onClick={() => setOpen(o => !o)}
+        aria-label={`Task notifications${unread > 0 ? `, ${unread} unread` : ''}`}
+        aria-expanded={open}
+        className="relative p-2 hover:bg-gray-100 rounded-lg transition-colors"
+      >
         <Bell className="h-5 w-5 text-gray-500" />
         {unread > 0 && (
           <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
@@ -198,21 +218,50 @@ const NotificationBell = ({ onOpenTask }) => {
         )}
       </button>
       {open && (
-        <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-gray-100 z-40 overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-            <p className="font-semibold text-sm text-gray-900">Task Notifications</p>
-            {unread > 0 && <button onClick={markAllRead} className="text-xs text-blue-600 font-medium hover:underline">Mark all read</button>}
+        <>
+          {/* Phone backdrop */}
+          <div className="fixed inset-0 bg-black/30 z-40 sm:hidden" onClick={() => setOpen(false)} aria-hidden="true" />
+          {/* Phones: fixed sheet across the screen. sm+: dropdown under the bell. */}
+          <div
+            role="dialog"
+            aria-label="Task notifications"
+            className="fixed inset-x-3 top-16 bottom-auto z-50 flex flex-col max-h-[calc(100dvh-5rem)]
+                       sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96 sm:max-w-[calc(100vw-2rem)] sm:max-h-[28rem]
+                       bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 flex-shrink-0">
+              <p className="font-semibold text-sm text-gray-900">
+                Task Notifications{unread > 0 && <span className="ml-1.5 text-xs font-medium text-red-500">({unread} new)</span>}
+              </p>
+              <div className="flex items-center gap-1">
+                {unread > 0 && (
+                  <button onClick={markAllRead} className="px-2 py-1 text-xs text-blue-600 font-medium hover:underline whitespace-nowrap">
+                    Mark all read
+                  </button>
+                )}
+                <button onClick={() => setOpen(false)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 sm:hidden" aria-label="Close">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto overscroll-contain">
+              {items.length === 0 && <p className="text-sm text-gray-400 text-center py-8">No notifications</p>}
+              {items.map(n => (
+                <button
+                  key={n.id}
+                  onClick={() => openItem(n)}
+                  className={`w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 active:bg-gray-100 transition-colors flex gap-2.5 ${!n.is_read ? 'bg-blue-50/50' : ''}`}
+                >
+                  <span className={`mt-1.5 h-2 w-2 rounded-full flex-shrink-0 ${!n.is_read ? 'bg-blue-500' : 'bg-transparent'}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm text-gray-800 leading-snug break-words">{n.message}</span>
+                    <span className="block text-[11px] text-gray-400 mt-1">{formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="max-h-80 overflow-y-auto">
-            {items.length === 0 && <p className="text-sm text-gray-400 text-center py-8">No notifications</p>}
-            {items.map(n => (
-              <button key={n.id} onClick={() => openItem(n)} className={`w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 transition-colors ${!n.is_read ? 'bg-blue-50/50' : ''}`}>
-                <p className="text-sm text-gray-800 leading-snug">{n.message}</p>
-                <p className="text-[11px] text-gray-400 mt-1">{formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}</p>
-              </button>
-            ))}
-          </div>
-        </div>
+        </>
       )}
     </div>
   );

@@ -72,6 +72,9 @@ const fmtIn = (currency, n) =>
 const Breakdown = ({ t }) => {
   const b = t.breakdown || {};
   const c = b.currency || 'KES';
+  // Under the standard 6% every provider fee is Umrah Market's (inside the 6%);
+  // only older 3.5% bookings had fees deducted from the agency.
+  const agencyPaidFees = t.feesBorneBy !== 'umrahmarket';
   const line = (label, value, strong) => (
     <div className={`flex justify-between gap-6 ${strong ? 'font-semibold text-gray-900' : 'text-gray-600'}`}>
       <span>{label}</span><span className="tabular-nums">{value}</span>
@@ -81,9 +84,11 @@ const Breakdown = ({ t }) => {
     <div className="grid gap-6 md:grid-cols-2 text-xs">
       <div className="space-y-1.5">
         {line('Package price (gross)', fmtIn(c, b.gross))}
-        {line(`UmrahMarket commission (${b.commissionRatePct ?? 3.5}%)`, `− ${fmtIn(c, b.commission)}`)}
-        {b.processingFee ? line('Payment processing fee (Paystack)', `− ${fmtIn(c, b.processingFee)}`) : null}
-        {b.disbursementFee ? line('M-Pesa payout fee', `− ${fmtIn(c, b.disbursementFee)}`) : null}
+        {line(agencyPaidFees
+          ? `UmrahMarket commission (${b.commissionRatePct}%)`
+          : `Standard deduction (${b.commissionRatePct}%, includes all transaction costs)`, `− ${fmtIn(c, b.commission)}`)}
+        {agencyPaidFees && b.processingFee ? line('Payment processing fee (Paystack)', `− ${fmtIn(c, b.processingFee)}`) : null}
+        {agencyPaidFees && b.disbursementFee ? line('M-Pesa payout fee', `− ${fmtIn(c, b.disbursementFee)}`) : null}
         {line('Total deductions', `− ${fmtIn(c, b.totalDeductions)}`)}
         <div className="border-t border-gray-200 pt-1.5">{line('Expected settlement', fmtIn(c, b.expectedSettlement), true)}</div>
         {b.actualSettlement != null && line('Actual settlement', fmtIn(c, b.actualSettlement), true)}
@@ -93,7 +98,13 @@ const Breakdown = ({ t }) => {
         {line('Settlement', t.provider === 'paystack' ? 'Split by Paystack to your bank' : 'Automatic M-Pesa payout')}
         {line('Status', <RowStatus t={t} />)}
         {line('Reference', <span className="font-mono">{t.settlementReference || t.mpesaRef || '—'}</span>)}
-        {b.collectionFee ? <p className="text-[11px] text-gray-400 pt-1">The client paid the M-Pesa collection fee ({fmtIn(c, b.collectionFee)}) on top; it is not deducted from you.</p> : null}
+        {b.collectionFee ? (
+          <p className="text-[11px] text-gray-400 pt-1">
+            {t.provider === 'paystack'
+              ? `The client paid an international card charge (${fmtIn(c, b.collectionFee)}) on top; it is not deducted from you.`
+              : `The client paid the M-Pesa collection fee (${fmtIn(c, b.collectionFee)}) on top; it is not deducted from you.`}
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -337,6 +348,11 @@ export default function AgentAccountingTab() {
                         {fmtUsd(t.agentShareUsd)}
                       </span>
                       <p className="text-[11px] text-gray-400 font-normal">{fmtKes(t.agentShare)}</p>
+                      {t.heldByUmrahMarket && (
+                        <p className="text-[10px] text-gray-400 font-normal">
+                          after {t.agentCutPct}% ({fmtKes(t.platformFee)}), which includes all transaction and transfer costs
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-gray-400 whitespace-nowrap">
                       {t.paidAt

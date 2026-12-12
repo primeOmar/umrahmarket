@@ -8,6 +8,7 @@ import {
 import { getAgentPackages, deletePackage, confirmBatchPricing } from '../services/packagesApi';
 import PackagePreviewModal from '../creation/PackagePreviewModal';
 import BatchPackageModal from '../creation/BatchPackageModal';
+import { SuspendedReason } from './SuspendedPackagesNotice';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -21,13 +22,14 @@ const statusColor = (status = '', expired = false) => {
   if (s === 'active') return 'bg-emerald-500/90 text-white';
   if (s === 'scheduled') return 'bg-blue-500/90 text-white';
   if (s === 'draft') return 'bg-amber-500/90 text-white';
+  if (s === 'suspended') return 'bg-red-600/90 text-white';
   return 'bg-gray-400/80 text-white';
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PackageCard
 // ─────────────────────────────────────────────────────────────────────────────
-export const PackageCard = ({ pkg, onEdit, onDuplicate, onDelete, onPreview, onConfirm }) => {
+export const PackageCard = ({ pkg, onEdit, onDuplicate, onDelete, onPreview, onConfirm, onReportChanges }) => {
   const [showMenu, setShowMenu] = useState(false);
   const [imgError, setImgError] = useState(false);
 
@@ -128,6 +130,7 @@ export const PackageCard = ({ pkg, onEdit, onDuplicate, onDelete, onPreview, onC
 
       {/* ── Content ── */}
       <div className="p-5">
+        <SuspendedReason pkg={pkg} onReportChanges={onReportChanges} />
         {expired && (
           <div className="mb-3 flex items-start space-x-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
             <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
@@ -257,7 +260,7 @@ const DeleteModal = ({ pkg, onConfirm, onCancel, loading }) => (
 // ─────────────────────────────────────────────────────────────────────────────
 // PackagesTab
 // ─────────────────────────────────────────────────────────────────────────────
-const PackagesTab = ({ onCreatePackage, onEditPackage, onDuplicatePackage, refreshKey, onPackageDeleted }) => {
+const PackagesTab = ({ onCreatePackage, onEditPackage, onDuplicatePackage, refreshKey, onPackageDeleted, onReportChanges, onPackagesChanged }) => {
   const [packages, setPackages]       = useState([]);
   const [loading, setLoading]         = useState(true);
   const [error, setError]             = useState(null);
@@ -289,6 +292,8 @@ const PackagesTab = ({ onCreatePackage, onEditPackage, onDuplicatePackage, refre
   }, []);
 
   useEffect(() => { fetchPackages(); }, [fetchPackages, refreshKey]);
+  // Keep the dashboard's suspension banner in step after edits / refreshes.
+  useEffect(() => { onPackagesChanged?.(); }, [packages, onPackagesChanged]);
 
   // ── Delete handler ──────────────────────────────────────────────────────────
   const handleDeleteConfirm = async () => {
@@ -440,6 +445,7 @@ const PackagesTab = ({ onCreatePackage, onEditPackage, onDuplicatePackage, refre
           <option value="scheduled">Scheduled</option>
           <option value="inactive">Inactive</option>
           <option value="expired">Expired</option>
+          <option value="suspended">Suspended</option>
         </select>
 
         <select
@@ -520,6 +526,7 @@ const PackagesTab = ({ onCreatePackage, onEditPackage, onDuplicatePackage, refre
               onDelete={(p) => setDeleteTarget(p)}
               onPreview={(p) => setPreviewTarget(p)}
               onConfirm={handleConfirmPricing}
+              onReportChanges={onReportChanges}
             />
           ))}
         </div>

@@ -30,6 +30,8 @@ import PayoutDetailsModal from './agent/payout/PayoutDetailsModal';
 import umLogo from '../assets/umramarket.png';
 import EmailVerificationBanner from './EmailVerificationBanner';
 import { isEmailVerified } from '../utils/emailVerification';
+import InstalmentClients, { useInstalmentClients } from './agent/clients/InstalmentClients';
+import { useSuspendedPackages, SuspendedPopup, SuspendedBanner } from './agent/packages/display/SuspendedPackagesNotice';
 
 // ==================== CHAT SYSTEM COMPONENTS ====================
 
@@ -1818,7 +1820,11 @@ const VerificationGateModal = ({ status, requestingReview, onRequestReview, onGo
 
 // ==================== MAIN DASHBOARD COMPONENT ====================
 const AgentDashboard = ({ user, onLogout }) => {
-  const [activeTab, setActiveTab] = useState('overview');
+  // ?tab=clients / ?tab=documents deep links (payment-plan emails and WhatsApp).
+  const [activeTab, setActiveTab] = useState(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    return ['overview', 'clients', 'packages', 'analytics', 'documents', 'custom', 'messages', 'accounting', 'settings'].includes(t) ? t : 'overview';
+  });
   const [showNotifications, setShowNotifications] = useState(false);
   const [customUnread, setCustomUnread] = useState(0);
   useEffect(() => {
@@ -2143,6 +2149,10 @@ const AgentDashboard = ({ user, onLogout }) => {
   };
   const exitIdSelectMode = () => { setIdSelectMode(false); setSelectedIdSet(new Set()); };
   const { clients, loading: clientsLoading, error: clientsError, refetch: refetchClients } = useAgentClients();
+  // Pilgrims paying for this agency's packages in bits (payment plans).
+  const instalments = useInstalmentClients();
+  // Packages suspended by Umrah Market: pop-up on login + banner until lifted.
+  const suspended = useSuspendedPackages();
 
   // ── Conversations / unread count ─────────────────────────────────────────────
   const { conversations } = useAgentConversations();
@@ -2197,7 +2207,7 @@ const AgentDashboard = ({ user, onLogout }) => {
 
   const menuItems = [
     { id: 'overview',  icon: Home,         label: 'Overview' },
-    { id: 'clients',   icon: Users,         label: 'Clients',  count: clientsLoading ? null : (clients.length || null) },
+    { id: 'clients',   icon: Users,         label: 'Clients',  count: clientsLoading ? null : ((clients.length + instalments.open.length) || null) },
     { id: 'packages',  icon: Package,       label: 'Packages', count: packageCount },
     { id: 'analytics', icon: BarChart3,     label: 'Analytics' },
     { id: 'documents', icon: FileText,      label: 'Documents' },
@@ -2667,6 +2677,11 @@ const AgentDashboard = ({ user, onLogout }) => {
           className={`p-4 md:p-8 pb-24 lg:pb-8 transition-all ${emailVerified ? '' : 'pointer-events-none blur-[2px] select-none'}`}
           aria-hidden={!emailVerified}
         >
+          <SuspendedBanner
+            rows={suspended.rows}
+            onPackagesTab={activeTab === 'packages'}
+            onOpenPackages={() => handleNavClick('packages')}
+          />
           {activeTab === 'overview' && (
             <div className="space-y-6 md:space-y-8">
               {/* Overview Header with Office Location Button */}
@@ -2674,6 +2689,22 @@ const AgentDashboard = ({ user, onLogout }) => {
                 <h2 className="text-xl md:text-2xl font-bold text-gray-900">Dashboard Overview</h2>
                 {/* Office location preview removed from agent dashboard */}
               </div>
+
+              {instalments.newCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('clients')}
+                  className="w-full text-left bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-emerald-100 transition"
+                >
+                  <div>
+                    <p className="font-semibold text-emerald-900">
+                      You have {instalments.newCount} new client{instalments.newCount === 1 ? '' : 's'} paying in bits
+                    </p>
+                    <p className="text-sm text-emerald-700">They started a deposit plan for one of your packages this week. Tap to view.</p>
+                  </div>
+                  <span className="text-emerald-700 font-semibold text-sm whitespace-nowrap">View clients →</span>
+                </button>
+              )}
 
               {/* Stats Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -2809,7 +2840,7 @@ const AgentDashboard = ({ user, onLogout }) => {
                     >
                       <CreditCard className="h-4 w-4" /> {idSelectMode ? 'Cancel selection' : 'Print ID Cards'}
                     </button>
-                    <button onClick={refetchClients} className="flex items-center gap-2 px-3 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-sm text-gray-600">
+                    <button onClick={() => { refetchClients(); instalments.reload(); }} className="flex items-center gap-2 px-3 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-sm text-gray-600">
                       <RefreshCw className="h-4 w-4" /> Refresh
                     </button>
                   </div>
@@ -2857,6 +2888,9 @@ const AgentDashboard = ({ user, onLogout }) => {
                   </select>
                 </div>
 
+                {/* Pilgrims paying in bits (not booked until fully paid) */}
+                <InstalmentClients rows={instalments.rows} error={instalments.error} search={clientSearch} />
+
                 {/* States */}
                 {clientsLoading ? (
                   <div className="flex items-center justify-center py-20">
@@ -2873,7 +2907,7 @@ const AgentDashboard = ({ user, onLogout }) => {
                   <div className="flex flex-col items-center justify-center py-20 text-center">
                     <Users className="h-12 w-12 text-gray-200 mb-3" />
                     <p className="text-sm font-medium text-gray-600">
-                      {clients.length === 0 ? 'No clients yet' : 'No clients match your search'}
+                      {clients.length === 0 ? (instalments.open.length ? 'No fully paid bookings yet' : 'No clients yet') : 'No clients match your search'}
                     </p>
                     <p className="text-xs text-gray-400 mt-1">
                       {clients.length === 0 ? 'Clients will appear once they book your packages' : 'Try adjusting your search or filters'}
@@ -3001,6 +3035,8 @@ const AgentDashboard = ({ user, onLogout }) => {
                 onDuplicatePackage={handleDuplicatePackage}
                 onDeletePackage={handleDeletePackage}
                 refreshKey={packagesRefreshKey}
+                onReportChanges={suspended.reportChanges}
+                onPackagesChanged={suspended.reload}
               />
             </div>
           )}
@@ -3188,6 +3224,13 @@ const AgentDashboard = ({ user, onLogout }) => {
 
         {!emailVerified && (
           <EmailVerificationBanner user={profile || user} blocking onVerified={refreshEmailStatus} />
+        )}
+        {emailVerified && (
+          <SuspendedPopup
+            rows={suspended.rows}
+            onAcknowledge={suspended.acknowledge}
+            onOpenPackages={() => handleNavClick('packages')}
+          />
         )}
       </div>
 

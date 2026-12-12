@@ -21,6 +21,31 @@ import FlippingPrice from './FlippingPrice';
 //   favorites      — string[]
 //   toggleFavorite — (id) => void
 // ─────────────────────────────────────────────────────────────────────────────
+// Hero shuffle: how often the cards on the current page swap places, and how
+// long the fade between orders lasts.
+const SHUFFLE_MS = 10_000;
+const SHUFFLE_FADE_MS = 300;
+const SHUFFLE_TOUCH_PAUSE_MS = 20_000;
+
+// Deterministic Fisher–Yates shuffle (mulberry32), so a given round always
+// gives the same order and re-renders between rounds don't reshuffle.
+const seededShuffle = (list, seed) => {
+  let a = (seed * 2654435761) >>> 0;
+  const rand = () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+};
+
 const HeroSection = ({ packages = [], loading, error, onRetry, toggleFavorite, favorites = [], currentUser, onAuthSuccess, hideDefaultIntro = false }) => {
   const PACKAGES_PER_PAGE = 20;
   const navigate = useNavigate();
@@ -324,6 +349,35 @@ const HeroSection = ({ packages = [], loading, error, onRetry, toggleFavorite, f
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const pageStart = (safeCurrentPage - 1) * PACKAGES_PER_PAGE;
   const paginatedPackages = filteredPackages.slice(pageStart, pageStart + PACKAGES_PER_PAGE);
+
+  // ── Hero shuffle ────────────────────────────────────────────────────────────
+  // Every SHUFFLE_MS the cards on the current page swap places with a short
+  // fade, so different packages get the top spots. Only the order within the
+  // page changes, so pagination stays stable. Paused while the visitor hovers,
+  // focuses or touches the grid and while the tab is hidden; never runs for
+  // prefers-reduced-motion. Round 0 is the original order (matches SSR).
+  const [shuffleRound,  setShuffleRound]  = useState(0);
+  const [shuffleFading, setShuffleFading] = useState(false);
+  const shuffleHover       = useRef(false);
+  const shufflePausedUntil = useRef(0);
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    let fadeTimer;
+    const tick = setInterval(() => {
+      if (document.hidden || shuffleHover.current || Date.now() < shufflePausedUntil.current) return;
+      setShuffleFading(true);
+      fadeTimer = setTimeout(() => {
+        setShuffleRound((r) => r + 1);
+        setShuffleFading(false);
+      }, SHUFFLE_FADE_MS);
+    }, SHUFFLE_MS);
+    return () => { clearInterval(tick); clearTimeout(fadeTimer); };
+  }, []);
+  const pauseShuffle = () => { shufflePausedUntil.current = Date.now() + SHUFFLE_TOUCH_PAUSE_MS; };
+  const displayedPackages = shuffleRound === 0 || paginatedPackages.length < 2
+    ? paginatedPackages
+    : seededShuffle(paginatedPackages, shuffleRound);
 
   // ── Helpers ─────────────────────────────────────────────────────────────────
   const toggleFilter = (groupId, filterId, isExclusive = false) => {
@@ -724,8 +778,14 @@ const HeroSection = ({ packages = [], loading, error, onRetry, toggleFavorite, f
                     page with only a few packages) is centred instead of hugging
                     the left edge. Card widths match the old 2/3/4/5 columns
                     exactly, accounting for the gap, so full rows look the same. */}
-                <div className="flex flex-wrap justify-center gap-3 sm:gap-4">
-                {paginatedPackages.map((pkg) => (
+                <div
+                  className={`flex flex-wrap justify-center gap-3 sm:gap-4 transition-opacity duration-300 ${shuffleFading ? 'opacity-0' : 'opacity-100'}`}
+                  onMouseEnter={() => { shuffleHover.current = true; }}
+                  onMouseLeave={() => { shuffleHover.current = false; }}
+                  onTouchStart={pauseShuffle}
+                  onFocusCapture={pauseShuffle}
+                >
+                {displayedPackages.map((pkg) => (
                   <div
                     key={pkg.id}
                     className="pkg-cell group cursor-pointer min-w-0"

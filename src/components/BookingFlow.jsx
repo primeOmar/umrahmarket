@@ -21,6 +21,9 @@ import {
 } from '../utils/packageNationality';
 import { getAllActivePackages, normalise as normalisePackage } from './agent/packages/services/packagesApi';
 import { createPackagePath } from '../utils/packageSeo';
+import PayInBitsForm from '../paymentPlans/PayInBitsForm';
+import { getPlanConfig, fmtKes as fmtPlanKes, fmtDate as fmtPlanDate } from '../paymentPlans/paymentPlansApi';
+import { INTL_CARD_SURCHARGE_PCT } from '../paymentPlans/agentCut';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 const POLL_INTERVAL_MS  = 4_000;
@@ -215,6 +218,8 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
   const [providerOptions, setProviderOptions] = useState(null);   // from GET /payments/providers
   const [paystackRef, setPaystackRef] = useState(null);
   const [paystackLoading, setPaystackLoading] = useState(false);
+  // Paystack: Kenyan card / M-Pesa, or an international card (+1.3%, told before paying).
+  const [paystackCardRegion, setPaystackCardRegion] = useState('local');
 
   // mpesa
   const [phone,      setPhone]      = useState('');
@@ -711,6 +716,18 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
 
   const paystackAvailable = !!providerOptions?.some((o) => o.code === 'paystack');
 
+  // ── PAY IN BITS (package payment plan, Paystack, KES only) ──
+  // Offered only when the backend says plans are enabled for this package.
+  const [planConfig, setPlanConfig] = useState(null);
+  useEffect(() => {
+    if (step !== 'select' || currency !== 'KES' || !pkg?.id) return;
+    let cancelled = false;
+    getPlanConfig({ packageId: pkg.id, travelers })
+      .then((res) => { if (!cancelled) setPlanConfig(res?.success ? res.data : null); })
+      .catch(() => { if (!cancelled) setPlanConfig(null); });
+    return () => { cancelled = true; };
+  }, [step, currency, pkg?.id, travelers]);
+
   const handlePaystackPay = async () => {
     if (!fxRate) {
       setErrorMsg('Exchange rate is still loading — please wait a moment and try again.');
@@ -723,7 +740,7 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
       const res = await request({
         method: 'post',
         url:    '/payments/paystack/initialize',
-        data:   { packageId: pkg.id, currency, travelers },
+        data:   { packageId: pkg.id, currency, travelers, cardRegion: paystackCardRegion },
       });
       if (!res.data?.success) throw new Error(res.data?.message || 'Failed to initiate payment');
       setPaystackRef(res.data.reference);
@@ -1323,7 +1340,7 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
                   </div>
                   <div className="flex-1">
                     <p className="font-semibold text-gray-900 text-sm">M-Pesa</p>
-                    <p className="text-xs text-gray-500 mt-0.5">STK push to your phone. M-Pesa fee added at checkout</p>
+                    <p className="text-xs text-gray-500 mt-0.5">STK push to your phone. M-Pesa transaction fee added at checkout</p>
                   </div>
                 </button>
               )}
@@ -1367,11 +1384,50 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
 
               
 
+              {/* Pay in bits: deposit now, clear the balance before the deadline. */}
+              {currency === 'KES' && planConfig?.enabled && (
+                planConfig.eligible ? (
+                  <button onClick={() => setStep('plan')}
+                    className="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/40 hover:border-emerald-400 transition-all group text-left">
+                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center flex-shrink-0 shadow-lg shadow-emerald-100 group-hover:scale-105 transition-transform">
+                      <span className="text-white font-black text-[10px] leading-none text-center">LIPA<br />MDOGO</span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-gray-900 text-sm">{planConfig.existingPlan ? 'Continue paying in bits' : 'Pay in bits (deposit)'}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {planConfig.existingPlan
+                          ? `Paid ${fmtPlanKes(planConfig.existingPlan.paidKes)} of ${fmtPlanKes(planConfig.existingPlan.totalKes)}`
+                          : `From ${fmtPlanKes(planConfig.minFirstDepositKes)} now, the rest by ${fmtPlanDate(planConfig.deadline)}`}
+                        {' '}· M-Pesa (transaction fee added) or card (Kenyan cards no charge, international +{planConfig.fees?.intlCardPct ?? 1.3}%)
+                      </p>
+                    </div>
+                  </button>
+                ) : planConfig.reason ? (
+                  <div className="flex items-start gap-2 p-3 bg-gray-50 border border-dashed border-gray-200 rounded-xl text-xs text-gray-500">
+                    <Info className="h-4 w-4 flex-shrink-0 mt-0.5" />
+                    {planConfig.reason}
+                  </div>
+                ) : null
+              )}
+
               <div className="flex items-center gap-2 p-3 bg-blue-50 rounded-xl text-xs text-blue-700">
                 <Shield className="h-4 w-4 flex-shrink-0" />
                 All payments are encrypted and processed securely.
               </div>
             </div>
+          )}
+
+          {/* ══ PAY IN BITS (payment plan) ══ */}
+          {step === 'plan' && planConfig && (
+            <PayInBitsForm
+              mode={planConfig.existingPlan ? 'existing' : 'new'}
+              plan={planConfig.existingPlan}
+              packageId={pkg.id}
+              packageName={pkg.name}
+              travelers={travelers}
+              config={planConfig}
+              onCancel={() => setStep('select')}
+            />
           )}
 
           {/* ══ CARD (Pesapal Hosted Checkout) ══ */}
@@ -1481,6 +1537,31 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
                   <li>After paying, return here and click <strong>"I've paid"</strong> to confirm your booking.</li>
                 </ul>
               </div>
+              <div>
+                <p className="text-sm font-semibold text-gray-900 mb-2">How will you pay?</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: 'local', title: 'Kenyan card or M-Pesa', sub: 'No extra charge' },
+                    { id: 'international', title: 'International card', sub: `+${INTL_CARD_SURCHARGE_PCT}% card charge` },
+                  ].map((o) => (
+                    <button key={o.id} type="button" onClick={() => setPaystackCardRegion(o.id)}
+                      className={`rounded-xl border-2 px-3 py-2 text-left transition-colors ${paystackCardRegion === o.id ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                      <p className="text-sm font-semibold text-gray-900">{o.title}</p>
+                      <p className="text-[11px] text-gray-500">{o.sub}</p>
+                    </button>
+                  ))}
+                </div>
+                {paystackCardRegion === 'international' && (
+                  <div className="mt-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">
+                    <p className="font-semibold">International cards cost more to process</p>
+                    <p className="mt-1">
+                      Card networks charge more for cards issued outside Kenya, so an extra {INTL_CARD_SURCHARGE_PCT}% is added:
+                      you pay about {fmtSelected(totalUSD * (1 + INTL_CARD_SURCHARGE_PCT / 100))} instead of {fmtSelected(totalUSD)}.
+                      Only cards are accepted for this option. The card charge is not refundable.
+                    </p>
+                  </div>
+                )}
+              </div>
               <button
                 onClick={handlePaystackPay}
                 disabled={paystackLoading || !fxRate}
@@ -1491,7 +1572,7 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
                   ? <><Loader2 className="h-4 w-4 animate-spin" /> Preparing checkout…</>
                   : !fxRate
                     ? <><Loader2 className="h-4 w-4 animate-spin" /> Loading rate…</>
-                    : <><Lock className="h-4 w-4" /> Pay {fmtSelected(totalUSD)} via Paystack</>
+                    : <><Lock className="h-4 w-4" /> Pay {paystackCardRegion === 'international' ? `about ${fmtSelected(totalUSD * (1 + INTL_CARD_SURCHARGE_PCT / 100))}` : fmtSelected(totalUSD)} via Paystack</>
                 }
               </button>
             </div>
@@ -1558,11 +1639,13 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
                 <p className="text-xs text-gray-400 mt-1">e.g. 0712 345 678 → enter 712345678</p>
               </Field>
 
-              {/* Price breakdown: the M-Pesa fee is paid on top of the package price */}
+              {/* Price breakdown: the M-Pesa transaction fee is paid on top of the package price */}
               {mpesaQuote ? (
                 <div className="border border-gray-200 rounded-xl p-3 text-sm space-y-1">
                   <div className="flex justify-between text-gray-600"><span>Package price</span><span>KES {Number(mpesaQuote.packagePrice).toLocaleString('en-KE')}</span></div>
-                  <div className="flex justify-between text-gray-600"><span>M-Pesa transaction fee</span><span>KES {Number(mpesaQuote.collectionFee).toLocaleString('en-KE')}</span></div>
+                  {Number(mpesaQuote.collectionFee) > 0 && (
+                    <div className="flex justify-between text-gray-600"><span>M-Pesa transaction fee</span><span>KES {Number(mpesaQuote.collectionFee).toLocaleString('en-KE')}</span></div>
+                  )}
                   <div className="flex justify-between font-bold text-gray-900 border-t border-gray-100 pt-1"><span>Total to pay</span><span>KES {Number(mpesaQuote.total).toLocaleString('en-KE')}</span></div>
                   {mpesaQuote.overLimit && (
                     <p className="text-xs text-red-600 pt-1">

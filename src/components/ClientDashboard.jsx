@@ -31,6 +31,7 @@ import EmailVerificationBanner from './EmailVerificationBanner';
 import { isEmailVerified } from '../utils/emailVerification';
 import { createPackagePath } from '../utils/packageSeo';
 import CustomPackageRequest from './CustomPackageRequest';
+import PaymentPlansTab from '../paymentPlans/PaymentPlansTab';
 
 // A package's `location` is one of three coverage tiers set by the agent in
 // CreatePackageModal ("Primary Location"), not a single free-text city —
@@ -1756,6 +1757,8 @@ const ClientDashboard = ({ user, onLogout }) => {
     }
     // Deep-link from /custom-package after sign-in
     if (new URLSearchParams(location.search).get('tab') === 'custom') return 'custom';
+    // Deep-link from payment-plan emails / the Paystack return page
+    if (new URLSearchParams(location.search).get('tab') === 'plans') return 'plans';
     return 'packages';
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -1931,6 +1934,7 @@ const ClientDashboard = ({ user, onLogout }) => {
     { id: 'bookings', icon: Calendar, label: 'My Bookings', count: bookings.length },
     { id: 'favorites', icon: Heart, label: 'Favorites', count: favorites.length },
     { id: 'messages', icon: MessageCircle, label: 'Messages', count: unreadCount },
+    { id: 'plans', icon: Wallet, label: 'Payment Plans', count: 0 },
     { id: 'packages', icon: Home, label: 'Discover Packages', count: 0 },
     { id: 'custom', icon: Sparkles, label: 'Custom Request', count: 0 },
     { id: 'savings', icon: KshIcon, label: 'Lipa Mdogo Mdogo', count: 0 },
@@ -2387,6 +2391,9 @@ const ClientDashboard = ({ user, onLogout }) => {
 
       case 'packages':
         return <PackageDiscovery darkMode={darkMode} onPackageSelect={handleViewPackage} onBook={handleBookPackage} packages={availablePackages} loading={packagesLoading} error={packagesError} onRetry={refetchPackages}         favorites={favorites} onToggleFav={handleToggleFavourite} bookings={bookings} onRequestCustom={() => setActiveTab('custom')} />;
+
+      case 'plans':
+        return <PaymentPlansTab darkMode={darkMode} packages={availablePackages} onBrowse={() => setActiveTab('packages')} />;
 
       case 'custom':
         return <CustomPackageRequest darkMode={darkMode} />;

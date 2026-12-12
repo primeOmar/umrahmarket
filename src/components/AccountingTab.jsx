@@ -49,11 +49,14 @@ const fmtDate = (v) => {
 const shortId = (id) => (id ? String(id).slice(0, 8).toUpperCase() : '—');
 
 // Paystack / M-Pesa (new model) rows carry `provider`: their figures come from the
-// server's frozen snapshot (3.5% commission plus provider fees), and the agency is
-// paid automatically, so they are never disbursed by hand. Rows without `provider`
+// server's frozen snapshot (standard 6%; older snapshots 3.5% plus agency-paid
+// fees), and the agency is paid automatically, so they are never disbursed by hand. Rows without `provider`
 // (PesaPal, older M-Pesa) behave exactly as before.
 const PROVIDER_LABEL = { paystack: 'Paystack', safaricom: 'M-Pesa' };
-const shareOf = (tx) => (tx.provider ? Number(tx.agentShare ?? 0) : Number(tx.amount ?? 0) - Number(tx.profit ?? 0));
+// Provider rows and rows on the standard 6% (heldByUmrahMarket) come with the
+// server's figure: price − 6%. A recorded transfer cost is Umrah Market's, never the agent's.
+const shareOf = (tx) => (tx.provider || tx.heldByUmrahMarket ? Number(tx.agentShare ?? 0) : Number(tx.amount ?? 0) - Number(tx.profit ?? 0));
+const feeLabel = (tx) => (tx.heldByUmrahMarket ? 'Standard deduction' : tx.provider ? 'Platform Commission' : 'Platform Fee');
 
 const MethodBadge = ({ tx }) => (
   <span className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap ${
@@ -74,17 +77,23 @@ const SETTLEMENT_BADGE = {
   FAILED:       ['bg-red-50 text-red-700 border-red-200', 'Payout failed'],
 };
 
-// Fee lines between the commission and the agency's share (provider rows only).
-const ProviderFeeLines = ({ tx, rowClass, labelClass, valueClass }) => (
-  <>
-    {tx.processingFee ? (
-      <div className={rowClass}><span className={labelClass}>Paystack fee (agency)</span><span className={valueClass}>- {fmt(tx.processingFee)}</span></div>
-    ) : null}
-    {tx.disbursementFee ? (
-      <div className={rowClass}><span className={labelClass}>M-Pesa payout fee (agency)</span><span className={valueClass}>- {fmt(tx.disbursementFee)}</span></div>
-    ) : null}
-  </>
-);
+// Provider fee lines (provider rows only). Old 3.5% snapshots: deducted from the
+// agency. Standard 6%: paid by Umrah Market out of the 6%, shown for information.
+const ProviderFeeLines = ({ tx, rowClass, labelClass, valueClass }) => {
+  const ours = tx.feesBorneBy === 'umrahmarket';
+  const who = ours ? 'paid by Umrah Market, inside the 6%' : 'agency';
+  const val = (v) => (ours ? fmt(v) : `- ${fmt(v)}`);
+  return (
+    <>
+      {tx.processingFee ? (
+        <div className={rowClass}><span className={labelClass}>Paystack fee ({who})</span><span className={valueClass}>{val(tx.processingFee)}</span></div>
+      ) : null}
+      {tx.disbursementFee ? (
+        <div className={rowClass}><span className={labelClass}>M-Pesa payout fee ({who})</span><span className={valueClass}>{val(tx.disbursementFee)}</span></div>
+      ) : null}
+    </>
+  );
+};
 
 // ─── Summary Card ────────────────────────────────────────────────────────────
 
@@ -133,8 +142,12 @@ const DisbursementBadge = ({ tx }) => {
 // ─── Confirm Modal ────────────────────────────────────────────────────────────
 
 const ConfirmDisburseModal = ({ tx, onConfirm, onCancel, loading }) => {
+  const [transferFee, setTransferFee] = useState('');
   if (!tx) return null;
-  const agentShare = shareOf(tx);
+  const held = !!tx.heldByUmrahMarket;
+  const feeNum = Number(transferFee);
+  const feeValid = !held || transferFee === '' || (Number.isFinite(feeNum) && feeNum >= 0 && feeNum <= 50000);
+  const agentShare = shareOf(tx);   // price − 6%: the transfer cost is never deducted
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-5">
@@ -172,9 +185,19 @@ const ConfirmDisburseModal = ({ tx, onConfirm, onCancel, loading }) => {
               <span className="font-semibold text-gray-800">{fmt(tx.amount)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-500">Platform Profit ({tx.percentage ?? 0}%)</span>
+              <span className="text-gray-500">{held ? 'Standard deduction' : 'Platform Profit'} ({tx.percentage ?? 0}%)</span>
               <span className="font-semibold text-emerald-700">{fmt(tx.profit)}</span>
             </div>
+            {held && (
+              <div className="pt-1">
+                <label className="block text-gray-500 mb-1" htmlFor="transfer-fee">Transfer cost, paid by Umrah Market (KES, optional)</label>
+                <input id="transfer-fee" inputMode="decimal" value={transferFee} placeholder="e.g. 105"
+                  onChange={(e) => setTransferFee(e.target.value.replace(/[^\d.]/g, '').slice(0, 9))}
+                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <p className="mt-1 text-[11px] text-gray-400">Send the agency the full amount below. The bank or M-Pesa charge comes out of the 6%; record it here for the books. It is not deducted from the agency.</p>
+                {!feeValid && <p className="mt-1 text-[11px] text-red-600">Enter a cost between 0 and 50,000.</p>}
+              </div>
+            )}
             <div className="flex justify-between border-t border-gray-200 pt-1">
               <span className="text-gray-700 font-semibold">Disbursing to Agent</span>
               <span className="font-bold text-blue-700 text-base">{fmt(agentShare)}</span>
@@ -187,7 +210,7 @@ const ConfirmDisburseModal = ({ tx, onConfirm, onCancel, loading }) => {
             className="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50">
             Cancel
           </button>
-          <button onClick={() => onConfirm(tx)} disabled={loading}
+          <button onClick={() => onConfirm(tx, held && transferFee !== '' ? { transferFeeKes: feeNum } : {})} disabled={loading || !feeValid}
             className="flex-1 px-4 py-2.5 bg-blue-600 rounded-xl text-sm font-semibold text-white hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowDownCircle className="w-4 h-4" />}
             Disburse Funds
@@ -261,9 +284,15 @@ const ReceiptPreviewModal = ({ tx, onClose, onDownload, onEmail, previewLoading 
               <span className="text-gray-800 font-semibold">{fmt(tx.amount)}</span>
             </div>
             <div className="flex justify-between text-xs">
-              <span className="text-gray-500">{tx.provider ? 'Platform Commission' : 'Platform Fee'} ({tx.percentage ?? 0}%)</span>
+              <span className="text-gray-500">{feeLabel(tx)} ({tx.percentage ?? 0}%)</span>
               <span className="text-gray-500">- {fmt(tx.profit)}</span>
             </div>
+            {tx.heldByUmrahMarket && tx.payoutFeeKes != null && (
+              <div className="flex justify-between text-xs">
+                <span className="text-gray-500">Transfer cost (paid by Umrah Market, inside the 6%)</span>
+                <span className="text-gray-500">{fmt(tx.payoutFeeKes)}</span>
+              </div>
+            )}
             {tx.provider && <ProviderFeeLines tx={tx} rowClass="flex justify-between text-xs" labelClass="text-gray-500" valueClass="text-gray-500" />}
             <div className="flex justify-between text-sm font-bold border-t border-gray-300 pt-2">
               <span className="text-gray-900">{tx.provider === 'paystack' ? 'Agency Settlement (Paystack split)' : tx.provider ? 'Agency Settlement (M-Pesa payout)' : 'Agent Disbursement'}</span>
@@ -370,10 +399,10 @@ export const AccountingTab = ({
   }, [transactions, statusFilter, search, dateFrom, dateTo]);
 
   // ── Handlers ─────────────────────────────────────────────────────────────
-  const handleConfirmDisburse = useCallback(async (tx) => {
+  const handleConfirmDisburse = useCallback(async (tx, opts = {}) => {
     setDisburseLoading(true);
     try {
-      await onDisburse(tx);
+      await onDisburse(tx, opts);
       setConfirmTx(null);
     } finally {
       setDisburseLoading(false);
@@ -421,7 +450,7 @@ export const AccountingTab = ({
           icon={TrendingUp}
           label="Platform Profit"
           value={fmt(summary.totalProfit)}
-          sub="Package % fees + 3.5% (Paystack/M-Pesa)"
+          sub="Standard 6% on new bookings (before provider costs); older bookings at their own rate"
           color="bg-emerald-600"
         />
         <SummaryCard
@@ -664,6 +693,7 @@ export const AccountingTab = ({
       {/* ── Modals ─────────────────────────────────────────────────── */}
       {confirmTx && (
         <ConfirmDisburseModal
+          key={confirmTx.id}
           tx={confirmTx}
           onConfirm={handleConfirmDisburse}
           onCancel={() => setConfirmTx(null)}

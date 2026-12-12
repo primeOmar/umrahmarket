@@ -23,6 +23,7 @@ import AgentShopTraffic from '../visits/AgentShopTraffic'
 import BlogTab from '../agent/blog/BlogTab';
 import TasksTab from '../tasks/TasksTab';
 import WhatsAppTab from '../whatsapp/WhatsAppTab';
+import PackageSuspendModal from './superadmin/PackageSuspendModal';
 
 // ─── API base (no trailing /api duplication) ──────────────────────────────────
 const _base = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE || 'http://localhost:5000';
@@ -307,6 +308,7 @@ export const SuperAdminDashboard = () => {
   const [showChatModal,     setShowChatModal]     = useState(false);
   const [showDocumentModal, setShowDocumentModal] = useState(false);
   const [showPackageModal,  setShowPackageModal]  = useState(false);
+  const [suspendTarget,     setSuspendTarget]     = useState(null);   // { pkg, mode: 'suspend' | 'changes' }
   const [confirmModal,      setConfirmModal]      = useState(null); // { title, body, onConfirm }
 
   // Forms
@@ -436,12 +438,14 @@ const {
     const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); window.URL.revokeObjectURL(url);
   };
 
-  const handleDisburseTransaction = async (tx) => {
+  const handleDisburseTransaction = async (tx, opts = {}) => {
     if (!tx || !tx.id) return;
     if (!window.confirm(`Mark transaction ${tx.id} as disbursed to ${tx.agentName || 'agent'} for ${formatCurrency(tx.amount)}?`)) return;
     setActionLoading(true);
     try {
-      const res = await saApi.post(`/superadmin/accounting/transactions/${tx.id}/disburse`, { });
+      // Standard 6% payments: Umrah Market's own transfer cost may be recorded (books only).
+      const body = opts.transferFeeKes != null ? { transferFeeKes: opts.transferFeeKes } : {};
+      const res = await saApi.post(`/superadmin/accounting/transactions/${tx.id}/disburse`, body);
       const data = await saJson(res);
       toast.success(data?.message || 'Marked as disbursed');
       await fetchAll();
@@ -663,6 +667,37 @@ const {
     });
   };
 
+  // Suspend: hidden + unbookable until lifted; the agent is emailed the reason
+  // and sees it on their next login.
+  const handleSuspendPackage = async (reason) => {
+    if (!suspendTarget) return;
+    setActionLoading(true);
+    try {
+      const action = suspendTarget.mode === 'changes' ? 'request-changes' : 'suspend';
+      const data = await saJson(await saApi.post(`/superadmin/packages/${suspendTarget.pkg.id}/${action}`, { reason }));
+      toast.success(data?.message || 'Done');
+      setSuspendTarget(null);
+      fetchAll();
+    } catch (e) { toast.error(e.message || 'Failed to suspend package'); }
+    finally { setActionLoading(false); }
+  };
+
+  const handleLiftSuspension = (pkg) => {
+    setConfirmModal({
+      title: pkg.agentUpdatedAt ? 'Accept changes' : 'Lift suspension',
+      body: `${pkg.agentUpdatedAt ? 'Accept the agent\'s changes and make' : 'Make'} "${pkg.name}" live again? Pilgrims can see and book it, and the agent is emailed.`,
+      onConfirm: async () => {
+        setActionLoading(true);
+        try {
+          const data = await saJson(await saApi.post(`/superadmin/packages/${pkg.id}/unsuspend`, {}));
+          toast.success(data?.message || 'Suspension lifted');
+          fetchAll();
+        } catch (e) { toast.error(e.message || 'Failed to lift the suspension'); }
+        finally { setActionLoading(false); setConfirmModal(null); }
+      },
+    });
+  };
+
   const handleExport = async (dataType) => {
     try {
       const res = await saFetch(`/superadmin/export/${dataType}`, { method: 'GET' });
@@ -691,6 +726,22 @@ const {
     () => chats.filter(ch => ch?.status !== 'closed' && !viewedChatIds.has(String(ch.id ?? ch.bookingId))).length,
     [chats, viewedChatIds],
   );
+  // Suspended packages the agent has updated: waiting for superadmin to accept.
+  const packagesToReviewCount = useMemo(
+    () => packages.filter((p) => p.suspended && p.agentUpdatedAt).length,
+    [packages],
+  );
+  // Keep that count fresh without reloading the whole dashboard.
+  useEffect(() => {
+    const t = setInterval(async () => {
+      try {
+        const d = await saJson(await saApi.get('/superadmin/packages'));
+        if (Array.isArray(d?.data)) setPackages(d.data);
+      } catch { /* next tick */ }
+    }, 2 * 60_000);
+    return () => clearInterval(t);
+  }, []);
+
   const newPendingDocumentsCount = useMemo(
     () => documents.filter(d => d?.status === 'pending' && !viewedDocumentIds.has(String(d.id))).length,
     [documents, viewedDocumentIds],
@@ -702,7 +753,7 @@ const navItems = [
   { id: 'clients',    label: 'Clients',      icon: Users,          count: newPendingClientsCount },
   { id: 'chats',      label: 'Chats',        icon: MessageCircle,  count: newActiveChatsCount },
   { id: 'documents',  label: 'Documents',    icon: FileText,       count: newPendingDocumentsCount },
-  { id: 'packages',   label: 'Packages',     icon: Package },
+  { id: 'packages',   label: 'Packages',     icon: Package,        count: packagesToReviewCount },
   { id: 'resources',  label: 'Resources',    icon: BookOpen },
   { id: 'faqs',       label: 'FAQs',         icon: HelpCircle },
   { id: 'blog',       label: 'Blog',         icon: Newspaper },
@@ -883,7 +934,13 @@ const navItems = [
             />
           )}
           {activeTab === 'packages'  && (
-            <PackagesTab packages={packages} onSelectPackage={p => { setSelectedPackage(p); setShowPackageModal(true); }} />
+            <PackagesTab
+              packages={packages}
+              onSelectPackage={p => { setSelectedPackage(p); setShowPackageModal(true); }}
+              onSuspend={p => setSuspendTarget({ pkg: p, mode: 'suspend' })}
+              onRequestChanges={p => setSuspendTarget({ pkg: p, mode: 'changes' })}
+              onLift={handleLiftSuspension}
+            />
           )}
           {activeTab === 'audit'     && <AuditTab logs={auditLogs} />}
          {activeTab === 'accounting' && (
@@ -1174,6 +1231,17 @@ const navItems = [
             </button>
           </div>
         </Modal>
+      )}
+
+      {suspendTarget && (
+        <PackageSuspendModal
+          key={`${suspendTarget.pkg.id}-${suspendTarget.mode}`}
+          pkg={suspendTarget.pkg}
+          mode={suspendTarget.mode}
+          loading={actionLoading}
+          onConfirm={handleSuspendPackage}
+          onClose={() => setSuspendTarget(null)}
+        />
       )}
 
       {/* Confirm modal (replaces window.confirm) */}
@@ -2051,36 +2119,186 @@ const DocumentsTab = ({ documents, filterStatus, setFilterStatus, onRefreshDocum
   </div>
 );
 
-const PackagesTab = ({ packages, onSelectPackage }) => (
-  <div className="space-y-6">
-    <div>
-      <h1 className="text-2xl font-bold text-gray-900">Packages</h1>
-      <p className="text-sm text-gray-500 mt-1">{packages.length} total packages</p>
+const PACKAGE_STATUS_PILL = {
+  active: 'bg-emerald-50 text-emerald-700',
+  scheduled: 'bg-blue-50 text-blue-700',
+  draft: 'bg-amber-50 text-amber-700',
+  suspended: 'bg-red-50 text-red-700',
+};
+
+// Read-only view of a package's full record, so a superadmin can check an
+// agent's edits to a suspended package (the public page hides it).
+const REVIEW_HIDDEN = new Set(['id', 'created_by', 'image_urls', 'suspended_by', 'suspension_seen_at', 'suspended_prev_status']);
+const reviewLabel = (k) => k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const reviewValue = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) { const d = new Date(v); return Number.isNaN(d.getTime()) ? v : d.toLocaleString(); }
+  if (Array.isArray(v)) return v.length ? v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' · ') : null;
+  if (typeof v === 'object') return JSON.stringify(v, null, 2);
+  return String(v);
+};
+const PackageReviewModal = ({ packageId, onClose }) => {
+  const [pkg, setPkg] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let live = true;
+    saApi.get(`/superadmin/packages/${packageId}`).then(saJson)
+      .then((d) => { if (live) setPkg(d.data); })
+      .catch((e) => { if (live) setErr(e.message || 'Could not load the package'); });
+    return () => { live = false; };
+  }, [packageId]);
+  const images = Array.isArray(pkg?.image_urls) ? pkg.image_urls : [];
+  const rows = pkg ? Object.entries(pkg).filter(([k]) => !REVIEW_HIDDEN.has(k)).map(([k, v]) => [k, reviewValue(v)]).filter(([, v]) => v !== null) : [];
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-gray-900">{pkg?.name || 'Package'}</h2>
+            <p className="text-xs text-gray-500">Full record as the agent saved it</p>
+          </div>
+          <button onClick={onClose} className="rounded-lg px-2 py-1 text-gray-500 hover:bg-gray-100" aria-label="Close">✕</button>
+        </div>
+        {err && <p className="text-sm text-red-600">{err}</p>}
+        {!pkg && !err && <p className="text-sm text-gray-500">Loading…</p>}
+        {images.length > 0 && (
+          <div className="mb-4 grid grid-cols-3 gap-2">
+            {images.map((u) => <img key={u} src={u} alt="" className="h-28 w-full rounded-lg object-cover" />)}
+          </div>
+        )}
+        {rows.length > 0 && (
+          <dl className="divide-y divide-gray-100 text-sm">
+            {rows.map(([k, v]) => (
+              <div key={k} className="grid grid-cols-3 gap-3 py-2">
+                <dt className="font-medium text-gray-600">{reviewLabel(k)}</dt>
+                <dd className="col-span-2 whitespace-pre-wrap break-words text-gray-900">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
     </div>
-    <TableWrapper>
-      <table className="w-full">
-        <thead><tr><Th>Package</Th><Th>Type</Th><Th>Price</Th><Th>Bookings</Th><Th>Created By</Th><Th>Actions</Th></tr></thead>
-        <tbody className="divide-y divide-gray-100">
-          {packages.map(pkg => (
-            <tr key={pkg.id} className="hover:bg-gray-50 transition-colors">
-              <Td><span className="font-medium text-gray-900">{pkg.name}</span></Td>
-              <Td>{pkg.type}</Td>
-              <Td>USD {pkg.price?.toLocaleString()}</Td>
-              <Td>{pkg.bookingCount ?? 0}</Td>
-              <Td>{pkg.createdByName || '—'}</Td>
-              <Td>
-                <button onClick={() => onSelectPackage(pkg)} className="text-red-600 hover:text-red-700 text-sm font-medium hover:underline">
-                  Delete
-                </button>
-              </Td>
-            </tr>
+  );
+};
+
+const PackagesTab = ({ packages, onSelectPackage, onSuspend, onRequestChanges, onLift }) => {
+  const [filter, setFilter] = useState('all');
+  const [reviewId, setReviewId] = useState(null);
+  const suspendedCount = packages.filter((p) => p.suspended).length;
+  const toReview = packages.filter((p) => p.suspended && p.agentUpdatedAt);
+  const reviewCount = toReview.length;
+  const shown = filter === 'suspended' ? packages.filter((p) => p.suspended)
+    : filter === 'review' ? packages.filter((p) => p.suspended && p.agentUpdatedAt)
+      : packages;
+  return (
+    <div className="space-y-6">
+      {reviewId && <PackageReviewModal packageId={reviewId} onClose={() => setReviewId(null)} />}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Packages</h1>
+          <p className="text-sm text-gray-500 mt-1">
+            {packages.length} total packages{suspendedCount ? ` · ${suspendedCount} suspended` : ''}{reviewCount ? ` · ${reviewCount} updated, ready for review` : ''}
+          </p>
+        </div>
+        <div className="flex gap-1.5">
+          {[['all', 'All'], ['suspended', `Suspended (${suspendedCount})`], ['review', `Ready for review (${reviewCount})`]].map(([id, label]) => (
+            <button key={id} onClick={() => setFilter(id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${filter === id ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+              {label}
+            </button>
           ))}
-          {packages.length === 0 && <EmptyRow colSpan={6} message="No packages" />}
-        </tbody>
-      </table>
-    </TableWrapper>
-  </div>
-);
+        </div>
+      </div>
+      {reviewCount > 0 && (
+        <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 space-y-3">
+          <div>
+            <p className="font-semibold text-blue-900">Ready for review ({reviewCount})</p>
+            <p className="text-xs text-blue-800">The agent has edited these suspended packages. Check the package, then accept to make it live, or ask for more changes.</p>
+          </div>
+          {toReview.map((pkg) => (
+            <div key={pkg.id} className="flex flex-wrap items-start gap-3 rounded-xl bg-white p-3 border border-blue-100">
+              <div className="min-w-[220px] flex-1">
+                <p className="text-sm font-semibold text-gray-900">{pkg.name}</p>
+                <p className="text-xs text-gray-500">{pkg.agentName || '—'} · updated {formatDistanceToNow(new Date(pkg.agentUpdatedAt), { addSuffix: true })}</p>
+                {pkg.suspensionReason && <p className="mt-1 text-xs text-gray-700 line-clamp-3" title={pkg.suspensionReason}><span className="font-medium">Asked for:</span> {pkg.suspensionReason}</p>}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => setReviewId(pkg.id)}
+                  className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">View package</button>
+                <button onClick={() => onRequestChanges(pkg)}
+                  className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100">Request more changes</button>
+                <button onClick={() => onLift(pkg)}
+                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Accept changes · make live</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <TableWrapper>
+        <table className="w-full">
+          <thead><tr><Th>Package</Th><Th>Status</Th><Th>Type</Th><Th>Price</Th><Th>Bookings</Th><Th>Created By</Th><Th>Actions</Th></tr></thead>
+          <tbody className="divide-y divide-gray-100">
+            {shown.map(pkg => (
+              <tr key={pkg.id} className={`hover:bg-gray-50 transition-colors align-top ${pkg.suspended ? 'bg-red-50/30' : ''}`}>
+                <Td>
+                  <span className="font-medium text-gray-900">{pkg.name}</span>
+                  {pkg.suspended && pkg.suspensionReason && (
+                    <p className="mt-1 max-w-sm text-xs text-red-700 line-clamp-3" title={pkg.suspensionReason}>Reason: {pkg.suspensionReason}</p>
+                  )}
+                  {pkg.suspended && (
+                    <p className="mt-0.5 text-[11px] text-gray-500">
+                      {pkg.suspendedAt ? `Suspended ${formatDistanceToNow(new Date(pkg.suspendedAt), { addSuffix: true })}` : 'Suspended'}
+                      {' · '}{pkg.agentSawSuspension ? 'agent has seen it' : 'agent has not logged in since'}
+                    </p>
+                  )}
+                  {pkg.suspended && pkg.agentUpdatedAt && (
+                    <span className="mt-1 inline-block rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                      Agent updated it {formatDistanceToNow(new Date(pkg.agentUpdatedAt), { addSuffix: true })}: review
+                    </span>
+                  )}
+                </Td>
+                <Td>
+                  <span className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold ${PACKAGE_STATUS_PILL[(pkg.status || '').toLowerCase()] || 'bg-gray-100 text-gray-600'}`}>
+                    {pkg.status || '—'}
+                  </span>
+                </Td>
+                <Td>{pkg.type}</Td>
+                <Td>USD {pkg.price?.toLocaleString()}</Td>
+                <Td>{pkg.bookingCount ?? 0}</Td>
+                <Td>{pkg.agentName || pkg.createdByName || '—'}</Td>
+                <Td>
+                  <div className="flex flex-wrap gap-3">
+                    {pkg.suspended ? (
+                      <>
+                        <button onClick={() => onLift(pkg)} className="text-emerald-700 hover:text-emerald-800 text-sm font-medium hover:underline">
+                          {pkg.agentUpdatedAt ? 'Accept changes' : 'Lift suspension'}
+                        </button>
+                        {pkg.agentUpdatedAt && (
+                          <button onClick={() => onRequestChanges(pkg)} className="text-amber-700 hover:text-amber-800 text-sm font-medium hover:underline">
+                            More changes
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <button onClick={() => onSuspend(pkg)} className="text-amber-700 hover:text-amber-800 text-sm font-medium hover:underline">
+                        Suspend
+                      </button>
+                    )}
+                    <button onClick={() => onSelectPackage(pkg)} className="text-red-600 hover:text-red-700 text-sm font-medium hover:underline">
+                      Delete
+                    </button>
+                  </div>
+                </Td>
+              </tr>
+            ))}
+            {shown.length === 0 && <EmptyRow colSpan={7} message={filter === 'all' ? 'No packages' : 'Nothing here'} />}
+          </tbody>
+        </table>
+      </TableWrapper>
+    </div>
+  );
+};
 
 const AuditTab = ({ logs }) => (
   <div className="space-y-6">

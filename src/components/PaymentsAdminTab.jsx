@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PayoutSubmissionsSection } from './superadmin/AgentPayoutReview';
+import DepositPlansSection from './superadmin/DepositPlansAdmin';
 
 const fmtKes = (n) => (n == null ? '—' : `KES ${Number(n).toLocaleString('en-KE', { minimumFractionDigits: 2 })}`);
 const fmtDate = (v) => (v ? new Date(v).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
@@ -393,7 +394,7 @@ const SubaccountsSection = ({ request, agents }) => {
 
   const rows = list.data?.data || [];
   return (
-    <Card title="Paystack agency subaccounts" subtitle="Paystack sends each agency's share (after the 3.5% commission and the Paystack fee) straight to this bank account. One per agency per currency.">
+    <Card title="Paystack agency subaccounts" subtitle="Paystack sends each agency's share (package price minus the standard 6%; Paystack's fee comes out of the 6%) straight to this bank account. One per agency per currency.">
       <ErrorNote error={list.error} />
       <div className="flex gap-2 mb-3">
         {[['link', 'Link existing code'], ['create', 'Create new']].map(([id, label]) => (
@@ -453,6 +454,7 @@ const SubaccountsSection = ({ request, agents }) => {
 const SECTIONS = [
   { id: 'providers', label: 'Payment methods' },
   { id: 'agency-details', label: 'Agency payout details' },
+  { id: 'plans', label: 'Payment plans (pay in bits)' },
   { id: 'payouts', label: 'M-Pesa payout review' },
   { id: 'accounts', label: 'M-Pesa payout accounts' },
   { id: 'tariffs', label: 'M-Pesa tariffs & settings' },
@@ -466,7 +468,7 @@ export default function PaymentsAdminTab({ request, agents = [] }) {
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Payments</h1>
         <p className="text-sm text-gray-500 mt-1">
-          PesaPal (unchanged), Paystack (automatic split) and M-Pesa (automatic payouts). 3.5% commission on Paystack and M-Pesa bookings.
+          PesaPal (unchanged), Paystack (automatic split) and M-Pesa (automatic payouts). Standard 6% on new bookings (all provider and transfer costs come out of it); the agency receives price − 6%.
         </p>
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -479,6 +481,7 @@ export default function PaymentsAdminTab({ request, agents = [] }) {
       </div>
       {section === 'providers' && <ProvidersSection request={request} />}
       {section === 'agency-details' && <PayoutSubmissionsSection request={request} />}
+      {section === 'plans' && <DepositPlansSection request={request} />}
       {section === 'payouts' && <PayoutsSection request={request} />}
       {section === 'accounts' && <PayoutAccountsSection request={request} agents={agents} />}
       {section === 'tariffs' && <TariffsSection request={request} />}

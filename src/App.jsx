@@ -32,6 +32,7 @@ import { LANDING_PAGES } from './seo/landingPagesConfig.js';
 import LipaMdogoPage from './savings/LipaMdogoPage';
 import LipaMdogoFab from './savings/LipaMdogoFab';
 import SavingsCallback from './savings/SavingsCallback';
+import PaymentPlanCallback from './paymentPlans/PaymentPlanCallback';
 
 // window.location.origin doesn't exist during SSR — guarded fallback to the
 // real production origin so the Home route's Seo/jsonLd props (evaluated
@@ -620,6 +621,17 @@ function App({
               />
               <Footer />
             </>
+          } />
+          {/* Paystack redirects here after a payment-plan ("pay in bits") deposit. */}
+          <Route path="/payment-plans/callback" element={
+            <PaymentPlanCallback
+              currentUser={currentUser}
+              authReady={authReady}
+              onAuthSuccess={(user) => {
+                setCurrentUser(user);
+                userStore.set(user);
+              }}
+            />
           } />
           {/* Pesapal redirects here after a card deposit. */}
           <Route path="/lipa-mdogo-mdogo/callback" element={
