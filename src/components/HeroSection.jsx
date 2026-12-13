@@ -765,7 +765,6 @@ const HeroSection = ({ packages = [], loading, error, onRetry, toggleFavorite, f
               </div>
             ) : (
               <>
-                <ComingSoonNotice variant="above" />
                 {/* Wrapping flex instead of a fixed grid so a short last row (or a
                     page with only a few packages) is centred instead of hugging
                     the left edge. Card widths match the old 2/3/4/5 columns
@@ -870,6 +869,9 @@ const HeroSection = ({ packages = [], loading, error, onRetry, toggleFavorite, f
                     </div>
                   </div>
                 ))}
+                {/* "Coming soon" tile AFTER the packages: beside them on wider
+                    screens, below them on phones, so it never hides a package. */}
+                {safeCurrentPage === 1 && <ComingSoonNotice variant="cell" />}
                 </div>
 
                 {filteredPackages.length > PACKAGES_PER_PAGE && (

@@ -222,6 +222,12 @@ input[type="range"]::-moz-range-track {
 @media (min-width: 1280px) { .pkg-cell { width: calc((100% - 4rem) / 5); } }
 
 /* ── "Coming soon" hero notice (ComingSoonNotice.jsx) ─────────────────────── */
+/* Grid tile: full width on phones (wraps below the packages), two package
+   cards wide from 640px up, matching .pkg-cell's columns and gaps. */
+.cs-cell { width: 100%; }
+@media (min-width: 640px)  { .cs-cell { width: calc((100% - 2rem) / 3 * 2 + 1rem); } }
+@media (min-width: 1024px) { .cs-cell { width: calc((100% - 3rem) / 4 * 2 + 1rem); } }
+@media (min-width: 1280px) { .cs-cell { width: calc((100% - 4rem) / 5 * 2 + 1rem); } }
 @keyframes cs-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes cs-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes cs-glow { 0%, 100% { opacity: .6; transform: scale(1); } 50% { opacity: 1; transform: scale(1.12); } }
