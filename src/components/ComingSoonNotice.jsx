@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, RefreshCw } from 'lucide-react';
+import { Sparkles, RefreshCw, AlertTriangle } from 'lucide-react';
 
 // "New Umrah packages coming soon" notice for the homepage hero.
 //
@@ -14,6 +14,15 @@ import { Sparkles, RefreshCw } from 'lucide-react';
 // prefers-reduced-motion.
 
 const TITLE = 'New Umrah Packages Coming Soon!';
+const ALERT = 'Travel from Kenya to Saudi Arabia is currently suspended.';
+
+// Red on white (not red on the green card) so it stays easy to read.
+const Alert = ({ className = '', style }) => (
+  <p role="note" style={style} className={`inline-flex items-start gap-2 rounded-xl bg-white px-3 py-2 text-left font-bold text-red-700 shadow-sm ring-1 ring-red-200 ${className}`}>
+    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+    <span>{ALERT}</span>
+  </p>
+);
 const BODY = 'Our travel agents are currently preparing new Umrah packages in anticipation of the lifting of the Saudi travel restrictions. More packages will become available as soon as travel resumes, InshaAllah.';
 const FOOT = 'Stay connected with UmrahMarket for the latest updates and upcoming offers.';
 
@@ -55,7 +64,8 @@ const ComingSoonNotice = ({ variant = 'full', onRetry }) => {
             <Badge />
           </div>
           <h3 className="cs-step mt-3 text-base font-extrabold leading-snug sm:text-lg" style={{ animationDelay: '.3s' }}><span className="cs-shine">{TITLE}</span></h3>
-          <p className="cs-step mt-2 text-xs leading-relaxed text-emerald-50 sm:text-sm" style={{ animationDelay: '.45s' }}>{BODY}</p>
+          <Alert className="cs-step mt-3 text-sm" style={{ animationDelay: '.38s' }} />
+          <p className="cs-step mt-3 text-xs leading-relaxed text-emerald-50 sm:text-sm" style={{ animationDelay: '.45s' }}>{BODY}</p>
           <p className="cs-step mt-auto pt-3 text-xs font-medium text-amber-100 sm:text-sm" style={{ animationDelay: '.6s' }}>{FOOT}</p>
         </div>
       </div>
@@ -77,6 +87,7 @@ const ComingSoonNotice = ({ variant = 'full', onRetry }) => {
           </div>
           <Badge />
           <h2 className="mt-4 text-2xl font-extrabold leading-tight sm:text-3xl"><span className="cs-shine">{TITLE}</span></h2>
+          <Alert className="mt-4 text-sm sm:text-base" />
           <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-emerald-50 sm:text-base">{BODY}</p>
           <p className="mx-auto mt-3 max-w-xl text-sm font-medium text-amber-100 sm:text-base">{FOOT}</p>
           {onRetry && (

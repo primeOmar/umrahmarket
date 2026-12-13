@@ -678,8 +678,10 @@ const {
       toast.success(data?.message || 'Done');
       setSuspendTarget(null);
       fetchAll();
-    } catch (e) { toast.error(e.message || 'Failed to suspend package'); }
-    finally { setActionLoading(false); }
+    } catch (e) {
+      toast.error(e.message || 'Failed to suspend package');
+      throw e; // the modal shows it inline too
+    } finally { setActionLoading(false); }
   };
 
   const handleLiftSuspension = (pkg) => {

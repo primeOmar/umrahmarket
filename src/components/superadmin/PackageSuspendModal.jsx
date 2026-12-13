@@ -17,6 +17,7 @@ const TEMPLATES = [
 export default function PackageSuspendModal({ pkg, onConfirm, onClose, loading, mode = 'suspend' }) {
   const changes = mode === 'changes';
   const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
   const ref = useRef(null);
   useEffect(() => { ref.current?.focus(); }, []);
   if (!pkg) return null;
@@ -79,9 +80,20 @@ export default function PackageSuspendModal({ pkg, onConfirm, onClose, loading, 
           </div>
         </div>
 
+        {error && (
+          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            {error === 'Endpoint not found'
+              ? 'The server does not have this feature yet. Deploy the latest backend, then try again.'
+              : error}
+          </p>
+        )}
+
         <div className="flex gap-3">
           <button onClick={onClose} disabled={loading} className="flex-1 rounded-lg border border-gray-300 py-2 text-sm hover:bg-gray-50 disabled:opacity-50">Cancel</button>
-          <button onClick={() => onConfirm(reason.trim())} disabled={loading || !valid}
+          <button onClick={async () => {
+            setError('');
+            try { await onConfirm(reason.trim()); } catch (e) { setError(e?.message || 'Something went wrong. Please try again.'); }
+          }} disabled={loading || !valid}
             className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-amber-600 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50">
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <PauseCircle className="h-4 w-4" />} {changes ? 'Send to agent' : 'Suspend and notify agent'}
           </button>
