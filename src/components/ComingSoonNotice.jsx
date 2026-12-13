@@ -57,6 +57,7 @@ const ComingSoonNotice = ({ variant = 'full', onRetry }) => {
         <Stars />
         <Sweep />
         <div className="relative flex h-full flex-col">
+          <Alert className="cs-step mb-3 self-start text-sm" style={{ animationDelay: '.1s' }} />
           <div className="cs-step flex items-center gap-3" style={{ animationDelay: '.15s' }}>
             <span className="cs-float flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/30">
               <Sparkles className="h-5 w-5 text-amber-200" />
@@ -64,7 +65,6 @@ const ComingSoonNotice = ({ variant = 'full', onRetry }) => {
             <Badge />
           </div>
           <h3 className="cs-step mt-3 text-base font-extrabold leading-snug sm:text-lg" style={{ animationDelay: '.3s' }}><span className="cs-shine">{TITLE}</span></h3>
-          <Alert className="cs-step mt-3 text-sm" style={{ animationDelay: '.38s' }} />
           <p className="cs-step mt-3 text-xs leading-relaxed text-emerald-50 sm:text-sm" style={{ animationDelay: '.45s' }}>{BODY}</p>
           <p className="cs-step mt-auto pt-3 text-xs font-medium text-amber-100 sm:text-sm" style={{ animationDelay: '.6s' }}>{FOOT}</p>
         </div>
@@ -82,12 +82,12 @@ const ComingSoonNotice = ({ variant = 'full', onRetry }) => {
         <Sweep />
 
         <div className="relative">
+          <Alert className="mb-6 text-sm sm:text-base" />
           <div className="cs-float mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/30 backdrop-blur-sm sm:h-20 sm:w-20">
             <Sparkles className="h-8 w-8 text-amber-200 sm:h-10 sm:w-10" />
           </div>
           <Badge />
           <h2 className="mt-4 text-2xl font-extrabold leading-tight sm:text-3xl"><span className="cs-shine">{TITLE}</span></h2>
-          <Alert className="mt-4 text-sm sm:text-base" />
           <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-emerald-50 sm:text-base">{BODY}</p>
           <p className="mx-auto mt-3 max-w-xl text-sm font-medium text-amber-100 sm:text-base">{FOOT}</p>
           {onRetry && (

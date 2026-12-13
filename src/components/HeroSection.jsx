@@ -351,6 +351,20 @@ const HeroSection = ({ packages = [], loading, error, onRetry, toggleFavorite, f
   const pageStart = (safeCurrentPage - 1) * PACKAGES_PER_PAGE;
   const paginatedPackages = filteredPackages.slice(pageStart, pageStart + PACKAGES_PER_PAGE);
 
+  // "Request custom package" box: shown under the packages AND when there are
+  // no packages, so pilgrims can always ask agents for a custom offer.
+  const customRequestBox = (
+    <div className="mx-auto mt-8 flex max-w-3xl flex-col items-center gap-3 rounded-2xl border border-amber-100 bg-amber-50 p-4 text-center sm:flex-row sm:justify-between sm:text-left">
+      <div>
+        <p className="font-semibold text-sm text-amber-900">Can't find what you're looking for?</p>
+        <p className="text-xs text-amber-700">Tell us your dates, hotels and budget and agents will send you offers.</p>
+      </div>
+      <button onClick={() => navigate('/custom-package')} className="px-4 py-2 bg-amber-500 text-white text-sm font-semibold rounded-lg hover:bg-amber-600 inline-flex items-center justify-center gap-1.5 flex-shrink-0">
+        <Sparkles className="h-4 w-4" />Request custom package
+      </button>
+    </div>
+  );
+
   // ── Hero shuffle ────────────────────────────────────────────────────────────
   // Every SHUFFLE_MS the cards on the current page swap places with a short
   // fade, so different packages get the top spots. Only the order within the
@@ -752,7 +766,10 @@ const HeroSection = ({ packages = [], loading, error, onRetry, toggleFavorite, f
         ) : (
           <>
             {packages.length === 0 && !filterLoading ? (
-              <ComingSoonNotice variant="full" onRetry={onRetry} />
+              <>
+                <ComingSoonNotice variant="full" onRetry={onRetry} />
+                {customRequestBox}
+              </>
             ) : filteredPackages.length === 0 && !filterLoading ? (
               <div className="text-center py-20">
                 <p className="text-gray-500 text-sm mb-3">No packages match your filters.</p>
@@ -912,15 +929,7 @@ const HeroSection = ({ packages = [], loading, error, onRetry, toggleFavorite, f
                   </div>
                 )}
 
-                <div className="mx-auto mt-8 flex max-w-3xl flex-col items-center gap-3 rounded-2xl border border-amber-100 bg-amber-50 p-4 text-center sm:flex-row sm:justify-between sm:text-left">
-                  <div>
-                    <p className="font-semibold text-sm text-amber-900">Can't find what you're looking for?</p>
-                    <p className="text-xs text-amber-700">Tell us your dates, hotels and budget and agents will send you offers.</p>
-                  </div>
-                  <button onClick={() => navigate('/custom-package')} className="px-4 py-2 bg-amber-500 text-white text-sm font-semibold rounded-lg hover:bg-amber-600 inline-flex items-center justify-center gap-1.5 flex-shrink-0">
-                    <Sparkles className="h-4 w-4" />Request custom package
-                  </button>
-                </div>
+                {customRequestBox}
               </>
             )}
           </>
