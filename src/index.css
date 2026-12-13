@@ -233,11 +233,28 @@ input[type="range"]::-moz-range-track {
 @keyframes cs-glow { 0%, 100% { opacity: .6; transform: scale(1); } 50% { opacity: 1; transform: scale(1.12); } }
 @keyframes cs-ping { 75%, 100% { transform: scale(2.2); opacity: 0; } }
 @keyframes cs-gradient { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
-.cs-rise { animation: cs-rise .6s ease-out both; }
+.cs-rise { animation: cs-rise .6s ease-out backwards; }
 .cs-float { animation: cs-float 4s ease-in-out infinite; }
 .cs-glow { animation: cs-glow 6s ease-in-out infinite; }
 .cs-ping { animation: cs-ping 1.6s cubic-bezier(0, 0, .2, 1) infinite; }
-.cs-gradient { background-size: 200% 200%; animation: cs-rise .6s ease-out both, cs-gradient 10s ease infinite; }
+.cs-gradient { background-size: 200% 200%; animation: cs-rise .6s ease-out backwards, cs-gradient 10s ease infinite; }
+@keyframes cs-twinkle { 0%, 100% { opacity: 0; transform: scale(.4); } 50% { opacity: .9; transform: scale(1); } }
+@keyframes cs-sweep { 0% { transform: translateX(0) skewX(-20deg); } 30%, 100% { transform: translateX(400%) skewX(-20deg); } }
+@keyframes cs-step { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes cs-shine { 0%, 100% { background-position: 100% 50%; } 50% { background-position: 0% 50%; } }
+.cs-twinkle { opacity: 0; animation: cs-twinkle 3.5s ease-in-out infinite; }
+.cs-sweep { background: linear-gradient(90deg, transparent, rgba(255,255,255,.18), transparent); animation: cs-sweep 6s ease-in-out infinite 1s; }
+.cs-step { animation: cs-step .5s ease-out both; }
+.cs-shine {
+  background: linear-gradient(90deg, #fff 0%, #fff 40%, #fde68a 50%, #fff 60%, #fff 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: cs-shine 5s ease-in-out infinite;
+}
+.cs-hover { transition: transform .3s ease, box-shadow .3s ease; }
+.cs-hover:hover { transform: translateY(-4px); box-shadow: 0 20px 40px -12px rgba(4, 120, 87, .45); }
 @media (prefers-reduced-motion: reduce) {
-  .cs-rise, .cs-float, .cs-glow, .cs-ping, .cs-gradient { animation: none; }
+  .cs-rise, .cs-float, .cs-glow, .cs-ping, .cs-gradient, .cs-step, .cs-shine { animation: none; }
+  .cs-twinkle, .cs-sweep { animation: none; display: none; }
+  .cs-hover:hover { transform: none; }
 }
