@@ -11,6 +11,7 @@ import { userStore } from '../api';
 import { createPackagePath } from '../utils/packageSeo';
 import { NationalityBadge } from './NationalityEligibility';
 import FlippingPrice from './FlippingPrice';
+import ComingSoonNotice from './ComingSoonNotice';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Props:
@@ -751,17 +752,7 @@ const HeroSection = ({ packages = [], loading, error, onRetry, toggleFavorite, f
         ) : (
           <>
             {packages.length === 0 && !filterLoading ? (
-              <div className="text-center py-24">
-                <div className="bg-gray-50 border border-gray-200 rounded-2xl p-10 max-w-sm mx-auto">
-                  <p className="text-sm font-medium text-gray-700 mb-1">No packages available right now</p>
-                  <p className="text-xs text-gray-500 mb-4">Check back soon, or refresh to see if new packages have been added.</p>
-                  {onRetry && (
-                    <button onClick={onRetry} className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700 transition-colors">
-                      <RefreshCw className="h-4 w-4" />Refresh
-                    </button>
-                  )}
-                </div>
-              </div>
+              <ComingSoonNotice variant="full" onRetry={onRetry} />
             ) : filteredPackages.length === 0 && !filterLoading ? (
               <div className="text-center py-20">
                 <p className="text-gray-500 text-sm mb-3">No packages match your filters.</p>
@@ -774,6 +765,7 @@ const HeroSection = ({ packages = [], loading, error, onRetry, toggleFavorite, f
               </div>
             ) : (
               <>
+                <ComingSoonNotice variant="above" />
                 {/* Wrapping flex instead of a fixed grid so a short last row (or a
                     page with only a few packages) is centred instead of hugging
                     the left edge. Card widths match the old 2/3/4/5 columns
