@@ -1,5 +1,5 @@
-// /lipa-mdogo-mdogo/callback — Pesapal sends the pilgrim back here after a
-// card deposit (?OrderTrackingId=…). We confirm the payment with the backend
+// /lipa-mdogo-mdogo/callback — the card provider sends the pilgrim back here
+// after a card deposit (Pesapal: ?OrderTrackingId=…, Paystack: ?reference=LMM-…). We confirm the payment with the backend
 // (which asks Pesapal server-to-server — the query string alone is never
 // trusted), show the result, then hand them back to their savings.
 import React, { useEffect, useRef, useState } from 'react';
@@ -16,6 +16,9 @@ export default function SavingsCallback({ currentUser, authReady, onAuthSuccess 
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const orderTrackingId = params.get('OrderTrackingId') || params.get('orderTrackingId') || '';
+  const paystackRef = params.get('reference') || params.get('trxref') || '';
+  const reference = /^LMM-/.test(paystackRef) ? paystackRef : '';
+  const paymentRef = reference || orderTrackingId;
 
   const [state, setState] = useState({ phase: 'checking' });
   const [showAuth, setShowAuth] = useState(false);
@@ -23,13 +26,13 @@ export default function SavingsCallback({ currentUser, authReady, onAuthSuccess 
   const timerRef = useRef(null);
 
   useEffect(() => {
-    if (!authReady || !currentUser || !orderTrackingId) return undefined;
+    if (!authReady || !currentUser || !paymentRef) return undefined;
     let cancelled = false;
     startedRef.current = Date.now();
 
     const check = async () => {
       try {
-        const r = await verifyCardDeposit(orderTrackingId);
+        const r = await verifyCardDeposit(reference ? { reference } : { orderTrackingId });
         if (cancelled) return;
         if (r.status === 'SUCCESS') {
           try { sessionStorage.removeItem('lmm_card_tx'); } catch { /* ignore */ }
@@ -56,7 +59,7 @@ export default function SavingsCallback({ currentUser, authReady, onAuthSuccess 
 
     check();
     return () => { cancelled = true; clearTimeout(timerRef.current); };
-  }, [authReady, currentUser, orderTrackingId]);
+  }, [authReady, currentUser, orderTrackingId, reference, paymentRef]);
 
   const card = (children) => (
     <div className="flex min-h-[70vh] items-center justify-center bg-gray-50 px-4 py-10">
@@ -68,7 +71,7 @@ export default function SavingsCallback({ currentUser, authReady, onAuthSuccess 
     return card(<Loader2 className="mx-auto h-8 w-8 animate-spin text-emerald-600" />);
   }
 
-  if (!orderTrackingId) {
+  if (!paymentRef) {
     return card(
       <>
         <XCircle className="mx-auto h-12 w-12 text-red-500" />

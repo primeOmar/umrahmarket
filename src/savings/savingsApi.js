@@ -16,14 +16,16 @@ export const updateSavingsGoal = ({ goalKes = null, goalPackageId = null }) =>
 export const startMpesaDeposit = ({ amount, phone }) =>
   request({ method: 'post', url: '/savings/deposits/mpesa', data: { amount, phone } }).then(unwrap);
 
-export const startCardDeposit = ({ amount }) =>
-  request({ method: 'post', url: '/savings/deposits/card', data: { amount } }).then(unwrap);
+// cardRegion ('local' | 'international') is used when cards go through Paystack.
+export const startCardDeposit = ({ amount, cardRegion }) =>
+  request({ method: 'post', url: '/savings/deposits/card', data: { amount, ...(cardRegion ? { cardRegion } : {}) } }).then(unwrap);
 
 export const getDepositStatus = (transactionId) =>
   request({ method: 'get', url: `/savings/deposits/${transactionId}/status` }).then(unwrap);
 
-export const verifyCardDeposit = (orderTrackingId) =>
-  request({ method: 'post', url: '/savings/deposits/card/verify', data: { orderTrackingId } }).then(unwrap);
+// Pesapal returns with ?OrderTrackingId=…, Paystack with ?reference=LMM-…
+export const verifyCardDeposit = ({ orderTrackingId, reference }) =>
+  request({ method: 'post', url: '/savings/deposits/card/verify', data: reference ? { reference } : { orderTrackingId } }).then(unwrap);
 
 export const getSavingsPackages = () =>
   request({ method: 'get', url: '/savings/packages' }).then(unwrap);

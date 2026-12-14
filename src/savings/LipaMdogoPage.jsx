@@ -391,6 +391,11 @@ function DepositPanel({ summary, onCredited }) {
   const { limits, passport } = summary;
   const [amount, setAmount] = useState(String(WEEKLY_KES));
   const [method, setMethod] = useState('MPESA');
+  // Paystack card checkout: Kenyan cards pay the amount, international cards
+  // pay a small surcharge on top (the full amount is still saved).
+  const paystackCards = summary.card?.provider === 'paystack';
+  const intlPct = Number(summary.card?.intlCardSurchargePct) || 0;
+  const [cardRegion, setCardRegion] = useState('local');
   const [phone, setPhone] = useState(() => toLocalPhone(summary.registeredPhone));
   const [phase, setPhase] = useState('idle'); // idle | sending | waiting | success | failed | timeout
   const [message, setMessage] = useState('');
@@ -459,7 +464,7 @@ function DepositPanel({ summary, onCredited }) {
         setMessage(r.message || 'Check your phone and enter your M-Pesa PIN.');
         schedulePoll();
       } else {
-        const r = await startCardDeposit({ amount: amountNum });
+        const r = await startCardDeposit({ amount: amountNum, ...(paystackCards ? { cardRegion } : {}) });
         try { sessionStorage.setItem('lmm_card_tx', r.transactionId); } catch { /* ignore */ }
         window.location.assign(r.redirectUrl);
       }
@@ -616,6 +621,30 @@ function DepositPanel({ summary, onCredited }) {
                 className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-3 text-sm focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
               />
               <p className="mt-1 text-[11px] text-gray-500">We'll send the payment prompt to this number. It's your registered number unless you change it.</p>
+            </>
+          ) : paystackCards ? (
+            <>
+              <p className="mt-4 text-xs font-semibold text-gray-600">Card type</p>
+              <div className="mt-1.5 grid grid-cols-2 gap-3">
+                {[
+                  { id: 'local', label: 'Kenyan card', sub: 'No extra charge' },
+                  { id: 'international', label: 'International card', sub: `+${intlPct}% card charge` },
+                ].map(({ id, label, sub }) => (
+                  <button key={id} type="button" onClick={() => setCardRegion(id)} aria-pressed={cardRegion === id}
+                    className={`rounded-2xl border-2 p-3 text-left transition ${cardRegion === id ? 'border-emerald-500 bg-emerald-50/60' : 'border-gray-100 hover:border-gray-200'}`}>
+                    <span className="block text-sm font-bold text-gray-900">{label}</span>
+                    <span className="block text-[11px] text-gray-500">{sub}</span>
+                  </button>
+                ))}
+              </div>
+              {cardRegion === 'international' && amountNum > 0 && (
+                <p className="mt-2 text-[11px] text-gray-600">
+                  You pay {fmtKes(amountNum + Math.ceil((amountNum * intlPct) / 100))}; {fmtKes(amountNum)} is added to your savings.
+                </p>
+              )}
+              <p className="mt-3 rounded-xl bg-gray-50 px-3 py-2.5 text-xs text-gray-600">
+                You'll be taken to our secure payment partner (Paystack) to pay, then brought straight back here.
+              </p>
             </>
           ) : (
             <p className="mt-4 rounded-xl bg-gray-50 px-3 py-2.5 text-xs text-gray-600">
