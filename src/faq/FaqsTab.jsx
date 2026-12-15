@@ -14,38 +14,60 @@ import { format } from 'date-fns';
  * ChatFaqs.jsx on the public site:
  *   { id, question, answer, keywords[], strongKeywords[], phrases[], active }
  *
- * BACKEND endpoints (TODO — implement in superadmin_routes.js):
+ * BACKEND endpoints (routes/faqs.routes.js, table sql/2026-12-15_chat_faqs.sql):
  *   GET    /superadmin/faqs
  *   POST   /superadmin/faqs                { question, answer, keywords, strongKeywords, phrases, active }
  *   PUT    /superadmin/faqs/:id            same body
  *   DELETE /superadmin/faqs/:id
  *   PATCH  /superadmin/faqs/:id/toggle
  *
- * Until those exist, the tab shows a friendly "backend not wired" notice
- * instead of crashing. Token refresh is owned by the main dashboard's
- * saFetch; here a 401 simply bounces to the superadmin login.
+ * Active FAQs are served to the public chat widget (GET /api/faqs), where
+ * FaqQuickAnswers.jsx shows them as instant answers. A 401 first tries the
+ * superadmin refresh token (like the main dashboard) before going to login.
  */
 
 // ─── API base + superadmin-scoped fetch (self-contained) ─────────────────────
 const _base = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE || 'http://localhost:5000';
 const BASE_API = _base.endsWith('/api') ? _base : `${_base}/api`;
 
+async function refreshSuperadminToken() {
+  const refreshToken = localStorage.getItem('superadmin_refresh_token');
+  if (!refreshToken) return null;
+  try {
+    const r = await fetch(`${BASE_API}/superadmin/refresh`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }),
+    });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const token = d?.data?.accessToken || d?.accessToken;
+    if (token) localStorage.setItem('superadmin_token', token);
+    return token || null;
+  } catch { return null; }
+}
+
 const faqFetch = async (url, options = {}) => {
-  const res = await fetch(`${BASE_API}${url}`, {
+  const send = (token) => fetch(`${BASE_API}${url}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
       ...(options.headers || {}),
-      Authorization: `Bearer ${localStorage.getItem('superadmin_token')}`,
+      Authorization: `Bearer ${token}`,
     },
   });
+  let res = await send(localStorage.getItem('superadmin_token'));
+  if (res.status === 401) {
+    const fresh = await refreshSuperadminToken();
+    if (fresh) res = await send(fresh);
+  }
   if (res.status === 401) {
     window.location.href = '/superadmin/login';
     throw new Error('Session expired');
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || err.error || `HTTP ${res.status}`);
+    const e = new Error(err.message || err.error || `HTTP ${res.status}`);
+    e.code = err.code;
+    throw e;
   }
   return res.json();
 };
@@ -207,15 +229,15 @@ const FaqsTab = () => {
             Knowledge base powering the public chat's instant answers · {faqs.length} entries
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 min-w-[10rem] sm:flex-none">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
             <input
               type="text"
               placeholder="Search FAQs…"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-56"
+              className="pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-56"
             />
           </div>
           <button
@@ -239,8 +261,11 @@ const FaqsTab = () => {
           <div>
             <p className="font-medium">Could not load FAQs: {error}</p>
             <p className="text-xs mt-1">
-              If the backend route <code>/superadmin/faqs</code> is not implemented yet, this is expected —
-              the tab will work as soon as it is.
+              {/sql\/2026-12-15_chat_faqs\.sql|not set up/i.test(error)
+                ? 'Run sql/2026-12-15_chat_faqs.sql in the Supabase SQL editor once, then click Refresh.'
+                : /404|endpoint not found/i.test(error)
+                  ? 'The live server does not have the FAQs feature yet: deploy the latest backend, then click Refresh.'
+                  : 'Click Refresh to try again.'}
             </p>
           </div>
         </div>
@@ -255,12 +280,12 @@ const FaqsTab = () => {
           {filtered.map(faq => {
             const isActive = faq.active !== false;
             return (
-              <div key={faq.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 hover:shadow-md transition-shadow">
-                <div className="flex items-start justify-between gap-4">
+              <div key={faq.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 hover:shadow-md transition-shadow">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <HelpCircle className="h-4 w-4 text-blue-500 flex-shrink-0" />
-                      <p className="font-semibold text-gray-900">{faq.question}</p>
+                      <p className="font-semibold text-gray-900 min-w-0 break-words">{faq.question}</p>
                       <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
                         {isActive ? 'Active' : 'Inactive'}
                       </span>
@@ -281,7 +306,7 @@ const FaqsTab = () => {
                       <p className="text-xs text-gray-400 mt-2">Updated {format(new Date(faq.updatedAt), 'MMM d, yyyy HH:mm')}</p>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <div className="flex items-center justify-end gap-1.5 flex-shrink-0 self-end sm:self-auto">
                     <button
                       onClick={() => handleToggle(faq)}
                       disabled={togglingId === faq.id}

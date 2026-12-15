@@ -338,7 +338,7 @@ const PostEditorModal = ({ post, onClose, onSaved }) => {
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="sticky top-0 bg-white border-b border-gray-100 px-6 py-4 flex items-center justify-between z-10">
+        <div className="sticky top-0 bg-white border-b border-gray-100 px-4 sm:px-6 py-4 flex items-center justify-between gap-3 z-10">
           <h3 className="text-lg font-bold text-gray-900">{post ? 'Edit Post' : 'New Blog Post'}</h3>
           <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors">
             <X className="h-5 w-5 text-gray-500" />
@@ -491,7 +491,7 @@ const PostEditorModal = ({ post, onClose, onSaved }) => {
         )}
 
         {!loading && (
-          <div className="sticky bottom-0 bg-white border-t border-gray-100 px-6 py-4 flex items-center justify-end gap-3">
+          <div className="sticky bottom-0 bg-white border-t border-gray-100 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-end gap-3">
             <button
               onClick={onClose}
               disabled={saving}
@@ -613,7 +613,7 @@ const BlogTab = () => {
 
   return (
     <div className="space-y-6 pb-24 md:pb-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold text-gray-900">Blog</h2>
           <p className="text-sm text-gray-500 mt-0.5">
@@ -640,7 +640,7 @@ const BlogTab = () => {
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
+        <div className="relative flex-1 min-w-[10rem] sm:max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <input
             type="text"

@@ -25,14 +25,14 @@ const shortId = (id) => (id ? String(id).slice(0, 8).toUpperCase() : '—');
 
 const Card = ({ title, subtitle, actions, children }) => (
   <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
-    <div className="px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
-      <div>
+    <div className="px-4 sm:px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0">
         <h3 className="font-semibold text-gray-900 text-sm">{title}</h3>
         {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
       </div>
       {actions}
     </div>
-    <div className="p-5">{children}</div>
+    <div className="p-4 sm:p-5 min-w-0">{children}</div>
   </div>
 );
 
@@ -103,7 +103,7 @@ const ProvidersSection = ({ request }) => {
               <div className="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center">
                 {p.method === 'mpesa' ? <Smartphone className="w-4 h-4 text-green-700" /> : <CreditCard className="w-4 h-4 text-gray-700" />}
               </div>
-              <div className="flex-1 min-w-[180px]">
+              <div className="flex-1 min-w-0 basis-full sm:basis-auto sm:min-w-[180px]">
                 <p className="text-sm font-semibold text-gray-900 flex items-center gap-2">
                   {p.displayName}
                   {p.protected && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-500"><Shield className="w-3 h-3" />Protected</span>}
@@ -182,7 +182,7 @@ const TariffsSection = ({ request }) => {
 
       <Card title="M-Pesa tariff bands" subtitle="Collection: added on top for the customer. Disbursement: deducted from the agency's payout. Enter Safaricom's current published charges.">
         <ErrorNote error={tariffs.error} />
-        <form onSubmit={add} className="grid sm:grid-cols-6 gap-3 items-end mb-4">
+        <form onSubmit={add} className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end mb-4">
           <Field label="Kind">
             <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} className={inputCls}>
               <option value="collection">Collection (customer)</option>
@@ -236,7 +236,7 @@ const PayoutAccountsSection = ({ request, agents }) => {
   return (
     <Card title="Agency M-Pesa payout accounts" subtitle="Where each agency's automatic payout goes. Saving here marks the account as verified, so check the details with the agency first.">
       <ErrorNote error={list.error} />
-      <form onSubmit={save} className="grid sm:grid-cols-5 gap-3 items-end mb-4">
+      <form onSubmit={save} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end mb-4">
         <Field label="Agency">
           <select required value={form.agentId} onChange={(e) => setForm({ ...form, agentId: e.target.value })} className={inputCls}>
             <option value="">Select…</option>
@@ -261,14 +261,14 @@ const PayoutAccountsSection = ({ request, agents }) => {
         </button>
       </form>
       {rows.length === 0 ? <Empty>No payout accounts yet. Payouts for agencies without one go to review.</Empty> : (
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto"><table className="w-full text-sm min-w-[560px]">
           <thead><tr className="text-xs text-gray-500 uppercase text-left"><th className="py-2">Agency</th><th>Type</th><th>Number</th><th>Account ref</th><th>Verified</th></tr></thead>
           <tbody className="divide-y divide-gray-50">
             {rows.map((r) => (
               <tr key={r.id}><td className="py-2">{r.agentName || agentLabel(agents, r.agent_id)}</td><td>{r.mpesa_channel}</td><td className="font-mono">{r.mpesa_number}</td><td>{r.mpesa_account_ref || '—'}</td><td className="text-xs text-gray-500">{fmtDate(r.verified_at)}</td></tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </Card>
   );
@@ -322,7 +322,7 @@ const PayoutsSection = ({ request }) => {
       title="M-Pesa payouts"
       subtitle="Anything uncertain lands in review and is never re-sent automatically."
       actions={(
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputCls} w-auto`}>
             <option value="ADMIN_REVIEW">Needs review</option>
             <option value="QUEUED">Queued</option>
@@ -488,7 +488,7 @@ const SubaccountsSection = ({ request, agents, onOpenReview }) => {
         </div>
       )}
       <PendingBankApprovals request={request} onOpenReview={onOpenReview} />
-      <div className="flex gap-2 mb-3">
+      <div className="flex flex-wrap gap-2 mb-3">
         {[['link', 'Link existing code'], ['create', 'Create new']].map(([id, label]) => (
           <button key={id} type="button" onClick={() => setMode(id)}
             className={`${btnCls} ${mode === id ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>{label}</button>
@@ -499,7 +499,7 @@ const SubaccountsSection = ({ request, agents, onOpenReview }) => {
           Create the subaccount in the Paystack dashboard (Settings → Subaccounts; switch to Test mode for sandbox), then paste its <span className="font-mono">ACCT_…</span> code here. The currency must match the subaccount's.
         </p>
       )}
-      <form onSubmit={save} className="grid sm:grid-cols-3 lg:grid-cols-7 gap-3 items-end mb-4">
+      <form onSubmit={save} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3 items-end mb-4">
         <Field label="Agency">
           <select required value={form.agentId} onChange={(e) => setForm({ ...form, agentId: e.target.value })} className={inputCls}>
             <option value="">Select…</option>
@@ -529,7 +529,7 @@ const SubaccountsSection = ({ request, agents, onOpenReview }) => {
         </button>
       </form>
       {rows.length === 0 ? <Empty>No subaccounts yet. Paystack checkout is refused for agencies without one.</Empty> : (
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
           <thead><tr className="text-xs text-gray-500 uppercase text-left"><th className="py-2">Agency</th><th>Currency</th><th>Subaccount</th><th>Verified</th>{list.data?.checked && <th>Paystack</th>}</tr></thead>
           <tbody className="divide-y divide-gray-50">
             {rows.map((r) => (
@@ -544,7 +544,7 @@ const SubaccountsSection = ({ request, agents, onOpenReview }) => {
                 )}</tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </Card>
   );

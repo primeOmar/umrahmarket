@@ -76,7 +76,7 @@ export default function SavingsAdminTab() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white"><KshIcon className="h-5 w-5" /></div>
           <div>
@@ -98,9 +98,9 @@ export default function SavingsAdminTab() {
         </div>
       )}
 
-      <div className="flex gap-2 border-b border-gray-200">
+      <div className="flex gap-2 border-b border-gray-200 overflow-x-auto">
         {[['requests', 'Surplus requests'], ['savers', 'Savers'], ['transactions', 'Transactions']].map(([id, label]) => (
-          <button key={id} type="button" onClick={() => setView(id)} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${view === id ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
+          <button key={id} type="button" onClick={() => setView(id)} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${view === id ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
             {label}
           </button>
         ))}
@@ -110,7 +110,7 @@ export default function SavingsAdminTab() {
         <div className="flex justify-center py-12"><Loader className="h-6 w-6 animate-spin text-blue-600" /></div>
       ) : view === 'requests' ? (
         <div className="space-y-3">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {['PENDING', 'COMPLETED', 'REJECTED', 'ALL'].map((s) => (
               <button key={s} type="button" onClick={() => setReqFilter(s)} className={`rounded-full px-3 py-1 text-xs font-semibold ${reqFilter === s ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600'}`}>{s.toLowerCase()}</button>
             ))}
@@ -119,9 +119,9 @@ export default function SavingsAdminTab() {
           {requests.map((r) => (
             <div key={r.id} className="rounded-xl border border-gray-100 bg-white p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <p className="font-semibold text-gray-900">{r.type === 'REFUND' ? 'Refund' : 'Extra services'} · {kes(r.amount_kes)}</p>
-                  <p className="text-sm text-gray-600">{r.saver?.name} · {r.saver?.email} · {r.saver?.phone || '—'}</p>
+                  <p className="text-sm text-gray-600 break-words">{r.saver?.name} · {r.saver?.email} · {r.saver?.phone || '—'}</p>
                   {r.type === 'REFUND' && <p className="mt-1 text-sm text-gray-700">Send to M-Pesa: <strong>{r.payout_phone}</strong></p>}
                   {r.type === 'EXTRAS' && (
                     <p className="mt-1 text-sm text-gray-700">
@@ -133,7 +133,7 @@ export default function SavingsAdminTab() {
                   <p className="mt-1 text-xs text-gray-400">Requested {when(r.created_at)}{r.processed_at ? ` · resolved ${when(r.processed_at)} by ${r.processed_by}` : ''}</p>
                   {r.admin_note && <p className="mt-1 text-xs text-gray-500">Admin note: {r.admin_note}{r.payout_ref ? ` · ref ${r.payout_ref}` : ''}</p>}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS[r.status] || ''}`}>{r.status.toLowerCase()}</span>
                   {r.status === 'PENDING' && (
                     <>

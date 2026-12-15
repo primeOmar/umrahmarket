@@ -856,7 +856,7 @@ const navItems = [
       </div>
 
       {/* ── MAIN ─────────────────────────────────────────────────────────── */}
-      <div className="transition-all duration-300 lg:ml-16">
+      <div className="transition-all duration-300 lg:ml-16 min-w-0">
 
         <header className="sticky top-0 z-20 bg-white border-b border-gray-200 shadow-sm">
           <div className="px-4 md:px-8 py-3 md:py-4 flex items-center justify-between gap-3">
@@ -879,7 +879,7 @@ const navItems = [
               </div>
             </div>
 
-            <div className="flex items-center gap-3 flex-shrink-0">
+            <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
               <button onClick={fetchAll} className="p-2 hover:bg-gray-100 rounded-lg transition-colors" title="Refresh">
                 <RefreshCw className="h-5 w-5 text-gray-500" />
               </button>
@@ -896,7 +896,17 @@ const navItems = [
           </div>
         </header>
 
-        <main className="p-4 md:p-6 lg:p-8">
+        <main className="p-3 sm:p-4 md:p-6 lg:p-8 min-w-0 overflow-x-clip">
+          <div className="relative mb-4 sm:hidden">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search agents, clients, chats…"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
           {activeTab === 'overview'  && <OverviewTab stats={stats} auditLogs={auditLogs} onExport={handleExport} />}
           {activeTab === 'agents'    && <AgentsTab   agents={agents} searchQuery={searchQuery} onViewAgent={id => markItemViewed('agents', id)} />}
           {activeTab === 'clients'   && <ClientsTab  clients={clients} searchQuery={searchQuery} onViewClient={id => markItemViewed('clients', id)} />}
@@ -1273,11 +1283,11 @@ const navItems = [
 const Modal = ({ title, onClose, children }) => (
   <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={e => e.target === e.currentTarget && onClose()}>
     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-full sm:max-w-xl md:max-w-2xl max-h-[90vh] overflow-hidden">
-      <div className="flex items-center justify-between p-5 border-b border-gray-200">
-        <h2 className="font-semibold text-gray-900">{title}</h2>
+      <div className="flex items-center justify-between gap-3 p-4 sm:p-5 border-b border-gray-200">
+        <h2 className="font-semibold text-gray-900 min-w-0 break-words">{title}</h2>
         <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"><X className="h-4 w-4" /></button>
       </div>
-      <div className="p-5 overflow-y-auto max-h-[calc(90vh-5rem)]">{children}</div>
+      <div className="p-4 sm:p-5 overflow-y-auto max-h-[calc(90vh-5rem)]">{children}</div>
     </div>
   </div>
 );
@@ -1319,11 +1329,11 @@ const StatCard = ({ title, value, icon: Icon, color, trend, sub }) => {
     amber:  'bg-amber-50 text-amber-600',
   };
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-      <div className="flex items-start justify-between">
-        <div>
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <p className="text-sm font-medium text-gray-500">{title}</p>
-          <p className="text-3xl font-bold text-gray-900 mt-1">{value ?? '—'}</p>
+          <p className="text-2xl sm:text-3xl font-bold text-gray-900 mt-1 break-words">{value ?? '—'}</p>
           {sub && <p className="text-xs text-gray-400 mt-1">{sub}</p>}
           {trend != null && (
             <p className={`text-xs font-medium mt-2 ${trend >= 0 ? 'text-green-600' : 'text-red-500'}`}>
@@ -1331,14 +1341,14 @@ const StatCard = ({ title, value, icon: Icon, color, trend, sub }) => {
             </p>
           )}
         </div>
-        <div className={`p-3 rounded-xl ${bg[color] || bg.blue}`}><Icon className="h-6 w-6" /></div>
+        <div className={`p-3 rounded-xl flex-shrink-0 ${bg[color] || bg.blue}`}><Icon className="h-6 w-6" /></div>
       </div>
     </div>
   );
 };
 
 const SectionHeader = ({ title, action }) => (
-  <div className="flex items-center justify-between mb-6">
+  <div className="flex flex-wrap items-center justify-between gap-2 mb-4 sm:mb-6">
     <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
     {action}
   </div>
@@ -1351,11 +1361,11 @@ const TableWrapper = ({ children }) => (
 );
 
 const Th = ({ children }) => (
-  <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider bg-gray-50">{children}</th>
+  <th className="px-3 sm:px-5 py-3 whitespace-nowrap text-left text-xs font-semibold text-gray-500 uppercase tracking-wider bg-gray-50">{children}</th>
 );
 
 const Td = ({ children, className = '' }) => (
-  <td className={`px-5 py-4 text-sm text-gray-700 ${className}`}>{children}</td>
+  <td className={`px-3 sm:px-5 py-3 sm:py-4 text-sm text-gray-700 ${className}`}>{children}</td>
 );
 
 const EmptyRow = ({ colSpan, message = 'No data found' }) => (
@@ -1428,7 +1438,7 @@ const OverviewTab = ({ stats, auditLogs, onExport }) => (
       </div>
     )}
 
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-6">
       <SectionHeader title="Export Data" />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {['agents', 'clients', 'bookings', 'packages'].map(type => (
@@ -1444,7 +1454,7 @@ const OverviewTab = ({ stats, auditLogs, onExport }) => (
       </div>
     </div>
 
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-6">
       <SectionHeader title="Recent Activity" />
       <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
         {auditLogs.slice(0, 20).map(log => (
@@ -1518,7 +1528,7 @@ const AgentsTab = ({ agents, searchQuery, onViewAgent }) => {
         <table className="w-full">
           <thead>
             <tr>
-              <th className="w-10 px-4 py-3">
+              <th className="w-10 px-3 sm:px-4 py-3">
                 <button onClick={toggleAll} className="flex items-center" aria-label="Select all">
                   {allFilteredSelected
                     ? <CheckSquare className="h-4 w-4 text-blue-600" />
@@ -1987,14 +1997,14 @@ const ChatsTab = ({ chats, searchQuery, setSearchQuery, onSelectChat }) => {
           <h1 className="text-2xl font-bold text-gray-900">Chats</h1>
           <p className="text-sm text-gray-500 mt-1">{chats.filter(c => c.status === 'active').length} active conversations</p>
         </div>
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <input
             type="text"
             placeholder="Search chats…"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-56"
+            className="pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-56"
           />
         </div>
       </div>
@@ -2032,7 +2042,7 @@ const DocumentsTab = ({ documents, filterStatus, setFilterStatus, onRefreshDocum
         <p className="text-sm text-gray-500 mt-1">Review uploaded documents and confirm whether the agent is genuine.</p>
         <p className="text-sm text-gray-500 mt-1">{documents.filter(d => d.status === 'pending').length} pending verification</p>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={onRefreshDocuments}
@@ -2065,11 +2075,11 @@ const DocumentsTab = ({ documents, filterStatus, setFilterStatus, onRefreshDocum
         const requiredKeys = DOCUMENT_ITEM_DEFS.filter(d => d.required).map(d => d.key);
         const approvedCount = requiredKeys.filter(k => doc.items?.[k]?.status === 'approved').length;
         return (
-          <div key={doc.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 hover:shadow-md transition-shadow">
-            <div className="flex items-start justify-between gap-4">
+          <div key={doc.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 hover:shadow-md transition-shadow">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <p className="font-semibold text-gray-900">{doc.agentName}</p>
+                  <p className="font-semibold text-gray-900 break-words">{doc.agentName}</p>
                   {doc.reviewRequestedAt && (
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
                       <AlertTriangle className="h-3 w-3" /> Review requested
@@ -2154,7 +2164,7 @@ const PackageReviewModal = ({ packageId, onClose }) => {
   const rows = pkg ? Object.entries(pkg).filter(([k]) => !REVIEW_HIDDEN.has(k)).map(([k, v]) => [k, reviewValue(v)]).filter(([, v]) => v !== null) : [];
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-gray-900">{pkg?.name || 'Package'}</h2>
@@ -2165,16 +2175,16 @@ const PackageReviewModal = ({ packageId, onClose }) => {
         {err && <p className="text-sm text-red-600">{err}</p>}
         {!pkg && !err && <p className="text-sm text-gray-500">Loading…</p>}
         {images.length > 0 && (
-          <div className="mb-4 grid grid-cols-3 gap-2">
+          <div className="mb-4 grid grid-cols-2 sm:grid-cols-3 gap-2">
             {images.map((u) => <img key={u} src={u} alt="" className="h-28 w-full rounded-lg object-cover" />)}
           </div>
         )}
         {rows.length > 0 && (
           <dl className="divide-y divide-gray-100 text-sm">
             {rows.map(([k, v]) => (
-              <div key={k} className="grid grid-cols-3 gap-3 py-2">
+              <div key={k} className="grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3 py-2">
                 <dt className="font-medium text-gray-600">{reviewLabel(k)}</dt>
-                <dd className="col-span-2 whitespace-pre-wrap break-words text-gray-900">{v}</dd>
+                <dd className="sm:col-span-2 whitespace-pre-wrap break-words text-gray-900">{v}</dd>
               </div>
             ))}
           </dl>
@@ -2203,7 +2213,7 @@ const PackagesTab = ({ packages, onSelectPackage, onSuspend, onRequestChanges, o
             {packages.length} total packages{suspendedCount ? ` · ${suspendedCount} suspended` : ''}{reviewCount ? ` · ${reviewCount} updated, ready for review` : ''}
           </p>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {[['all', 'All'], ['suspended', `Suspended (${suspendedCount})`], ['review', `Ready for review (${reviewCount})`]].map(([id, label]) => (
             <button key={id} onClick={() => setFilter(id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium ${filter === id ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
@@ -2220,7 +2230,7 @@ const PackagesTab = ({ packages, onSelectPackage, onSuspend, onRequestChanges, o
           </div>
           {toReview.map((pkg) => (
             <div key={pkg.id} className="flex flex-wrap items-start gap-3 rounded-xl bg-white p-3 border border-blue-100">
-              <div className="min-w-[220px] flex-1">
+              <div className="min-w-0 w-full sm:w-auto sm:min-w-[220px] flex-1">
                 <p className="text-sm font-semibold text-gray-900">{pkg.name}</p>
                 <p className="text-xs text-gray-500">{pkg.agentName || '—'} · updated {formatDistanceToNow(new Date(pkg.agentUpdatedAt), { addSuffix: true })}</p>
                 {pkg.suspensionReason && <p className="mt-1 text-xs text-gray-700 line-clamp-3" title={pkg.suspensionReason}><span className="font-medium">Asked for:</span> {pkg.suspensionReason}</p>}
@@ -2244,7 +2254,7 @@ const PackagesTab = ({ packages, onSelectPackage, onSuspend, onRequestChanges, o
             {shown.map(pkg => (
               <tr key={pkg.id} className={`hover:bg-gray-50 transition-colors align-top ${pkg.suspended ? 'bg-red-50/30' : ''}`}>
                 <Td>
-                  <span className="font-medium text-gray-900">{pkg.name}</span>
+                  <span className="font-medium text-gray-900 inline-block min-w-[10rem]">{pkg.name}</span>
                   {pkg.suspended && pkg.suspensionReason && (
                     <p className="mt-1 max-w-sm text-xs text-red-700 line-clamp-3" title={pkg.suspensionReason}>Reason: {pkg.suspensionReason}</p>
                   )}
@@ -2266,7 +2276,7 @@ const PackagesTab = ({ packages, onSelectPackage, onSuspend, onRequestChanges, o
                   </span>
                 </Td>
                 <Td>{pkg.type}</Td>
-                <Td>USD {pkg.price?.toLocaleString()}</Td>
+                <Td className="whitespace-nowrap">USD {pkg.price?.toLocaleString()}</Td>
                 <Td>{pkg.bookingCount ?? 0}</Td>
                 <Td>{pkg.agentName || pkg.createdByName || '—'}</Td>
                 <Td>
@@ -2333,7 +2343,7 @@ const AuditTab = ({ logs }) => (
 
 
 const SettingsTab = ({ superadmin, onLogout }) => (
-  <div className="space-y-6 max-w-xl">
+  <div className="space-y-6 max-w-xl w-full">
     <div>
       <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
       <p className="text-sm text-gray-500 mt-1">Account & security preferences</p>
@@ -2346,9 +2356,9 @@ const SettingsTab = ({ superadmin, onLogout }) => (
         { label: 'Email',     value: superadmin?.email },
         { label: 'Full Name', value: superadmin?.fullName || '—' },
       ].map(({ label, value }) => (
-        <div key={label} className="flex items-center justify-between py-2 border-b border-gray-100 last:border-0">
-          <span className="text-sm text-gray-500">{label}</span>
-          <span className="text-sm font-medium text-gray-900">{value}</span>
+        <div key={label} className="flex items-center justify-between gap-3 py-2 border-b border-gray-100 last:border-0">
+          <span className="text-sm text-gray-500 flex-shrink-0">{label}</span>
+          <span className="text-sm font-medium text-gray-900 min-w-0 text-right break-all">{value}</span>
         </div>
       ))}
       <div className="flex items-center justify-between py-2">

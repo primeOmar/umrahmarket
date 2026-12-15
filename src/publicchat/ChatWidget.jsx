@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../config/supabaseClient';
 import { resolveApiOrigin } from '../utils/apiBase';
+import FaqQuickAnswers from './FaqQuickAnswers';
 
 /**
  * ChatWidget — visitor ↔ agent live chat for Umrah Market.
@@ -814,7 +815,9 @@ const ChatWidget = () => {
           </div>
 
           {stage === 'prechat' ? (
-            <form onSubmit={startConversation} className="flex-1 flex flex-col justify-center px-6 py-6 gap-4 overflow-y-auto">
+            <div className="flex-1 flex flex-col overflow-y-auto">
+            <FaqQuickAnswers />
+            <form onSubmit={startConversation} className="flex flex-col justify-center px-6 py-6 gap-4">
               <div className="text-center mb-2">
                 <div className="mx-auto h-12 w-12 rounded-full bg-green-100 flex items-center justify-center mb-3">
                   <MessageCircle className="h-6 w-6 text-green-700" />
@@ -872,6 +875,7 @@ const ChatWidget = () => {
 
               <p className="text-[11px] text-gray-400 text-center">We only use your phone and email to continue this conversation.</p>
             </form>
+            </div>
           ) : (
             <>
               <div className="flex-1 overflow-y-auto px-4 py-4 bg-white">

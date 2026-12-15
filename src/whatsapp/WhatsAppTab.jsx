@@ -151,8 +151,8 @@ export default function WhatsAppTab() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="text-xl font-bold text-gray-900">WhatsApp Messaging</h2>
           <p className="text-sm text-gray-500">Send approved template messages to agents, clients, or any phone number.</p>
         </div>

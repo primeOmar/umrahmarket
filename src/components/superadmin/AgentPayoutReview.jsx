@@ -313,12 +313,12 @@ export const PayoutSubmissionsSection = ({ request }) => {
 
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
-      <div className="px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="px-4 sm:px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h3 className="font-semibold text-gray-900 text-sm">Agency payout details</h3>
           <p className="text-xs text-gray-500 mt-0.5">Bank and M-Pesa details entered by agencies. Nothing is paid to them until you approve.</p>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {['pending', 'approved', 'rejected', 'all'].map((s) => (
             <button key={s} onClick={() => setStatus(s)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize ${status === s ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
@@ -327,14 +327,14 @@ export const PayoutSubmissionsSection = ({ request }) => {
           ))}
         </div>
       </div>
-      <div className="p-5">
+      <div className="p-4 sm:p-5 min-w-0">
         {error && <p className="text-sm text-red-600 mb-3 flex items-start gap-2"><AlertCircle className="h-4 w-4 mt-0.5" />{error}{/500/.test(error) ? ' (Has the agent_payout_details migration been run?)' : ''}</p>}
         {loading ? (
           <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-gray-400" /></div>
         ) : rows.length === 0 ? (
           <p className="text-sm text-gray-400 text-center py-6">No {status === 'all' ? '' : status} submissions.</p>
         ) : (
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full text-sm min-w-[640px]">
             <thead><tr className="text-xs text-gray-500 uppercase text-left"><th className="py-2">Agency</th><th>Method</th><th>Details</th><th>Status</th><th>Submitted</th><th /></tr></thead>
             <tbody className="divide-y divide-gray-50">
               {rows.map((r) => (
@@ -350,7 +350,7 @@ export const PayoutSubmissionsSection = ({ request }) => {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </div>
       {open && <AgentPayoutModal request={request} agentId={open.agentId} agentName={open.agentName} onClose={() => setOpen(null)} onChanged={load} />}

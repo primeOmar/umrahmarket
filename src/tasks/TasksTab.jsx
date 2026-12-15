@@ -378,7 +378,7 @@ const CreateTaskModal = ({ admins, onClose, onCreated }) => {
 
         <div>
           <label className="block text-xs font-semibold text-gray-500 uppercase mb-1.5">Assign to</label>
-          <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1">
             {admins.map(a => (
               <label key={a.id} className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-sm cursor-pointer transition-colors ${assigneeIds.includes(a.id) ? 'border-blue-400 bg-blue-50' : 'border-gray-200 hover:bg-gray-50'}`}>
                 <input type="checkbox" checked={assigneeIds.includes(a.id)} onChange={() => toggleAssignee(a.id)} className="rounded" />
@@ -518,7 +518,7 @@ const TaskDetailModal = ({ task, me, onClose, onChanged }) => {
 const TaskCard = ({ task, onOpen }) => {
   const meta = deadlineMeta(task);
   return (
-    <button onClick={() => onOpen(task)} className="w-full text-left bg-white rounded-2xl border border-gray-100 shadow-sm p-5 hover:shadow-md transition-shadow">
+    <button onClick={() => onOpen(task)} className="w-full text-left bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 hover:shadow-md transition-shadow">
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1 min-w-0">
           <p className="font-semibold text-gray-900 truncate">{task.title}</p>
@@ -602,7 +602,7 @@ const TasksTab = () => {
         <StatCard title="Overdue" value={counts.overdue} icon={AlertTriangle} color="red" />
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {[
           { id: 'active', label: 'Active' },
           { id: 'overdue', label: 'Overdue' },

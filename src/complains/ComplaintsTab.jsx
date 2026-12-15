@@ -165,15 +165,15 @@ const ComplaintsTab = () => {
             {counts.open} open · {counts.in_progress} in progress · {counts.resolved} resolved
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 min-w-[10rem] sm:flex-none">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
             <input
               type="text"
               placeholder="Search complains…"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-56"
+              className="pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-56"
             />
           </div>
           <select
@@ -218,9 +218,9 @@ const ComplaintsTab = () => {
             <button
               key={c.id}
               onClick={() => openComplaint(c)}
-              className="text-left bg-white rounded-2xl border border-gray-100 shadow-sm p-5 hover:shadow-md transition-shadow w-full"
+              className="text-left bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 hover:shadow-md transition-shadow w-full"
             >
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start justify-between gap-3 sm:gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Flag className={`h-4 w-4 flex-shrink-0 ${c.status === 'resolved' ? 'text-green-500' : 'text-red-500'}`} />
@@ -230,7 +230,7 @@ const ComplaintsTab = () => {
                   <p className="text-sm text-gray-600 mt-1.5 line-clamp-2 whitespace-pre-wrap">{c.message}</p>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-gray-400">
                     <span className="inline-flex items-center gap-1"><User className="h-3 w-3" /> {c.name || 'Anonymous'}</span>
-                    {c.email && <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> {c.email}</span>}
+                    {c.email && <span className="inline-flex items-center gap-1 min-w-0 break-all"><Mail className="h-3 w-3 flex-shrink-0" /> {c.email}</span>}
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3 w-3" />
                       {c.createdAt ? formatDistanceToNow(new Date(c.createdAt)) + ' ago' : '—'}
