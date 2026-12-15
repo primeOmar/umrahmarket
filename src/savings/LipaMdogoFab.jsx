@@ -81,28 +81,33 @@ export default function LipaMdogoFab({ currentUser, onAuthSuccess }) {
         onPointerEnter={(e) => { if (e.pointerType === 'mouse') setOpen(true); }}
         onPointerLeave={(e) => { if (e.pointerType === 'mouse') setOpen(false); }}
       >
-        {/* Phones: compact floating coin */}
+        {/* Phones/tablets: labelled pill (coin + "Lipa Mdogo Mdogo"), so the
+            feature reads the same as the desktop tab. Width is capped so it
+            never reaches the chat launcher in the bottom-right corner. */}
         <button
           type="button"
           onClick={() => (open ? go() : setOpen(true))}
           aria-expanded={open}
           aria-label="Lipa Mdogo Mdogo — save for your Umrah little by little"
-          className={`lmm-float ${open ? 'lmm-paused' : ''} pointer-events-auto relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 via-emerald-700 to-teal-800 text-white shadow-[0_8px_22px_rgba(4,120,87,0.45)] ring-2 ring-amber-300/80 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 md:hidden`}
+          className={`lmm-float ${open ? 'lmm-paused' : ''} pointer-events-auto relative flex max-w-[calc(100vw-6.5rem)] items-center gap-2 rounded-full bg-gradient-to-r from-emerald-600 via-emerald-700 to-teal-800 py-1.5 pl-1.5 pr-3.5 text-left text-white shadow-[0_8px_22px_rgba(4,120,87,0.45)] ring-2 ring-amber-300/80 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 md:hidden`}
         >
-          {/* Ripple rings that pulse outward so the coin is hard to miss */}
+          {/* Ripple rings that pulse outward so the pill is hard to miss */}
           <span className="lmm-halo pointer-events-none absolute inset-0 rounded-full border-2 border-amber-300" aria-hidden="true" />
           <span className="lmm-halo lmm-halo-delay pointer-events-none absolute inset-0 rounded-full border-2 border-emerald-400" aria-hidden="true" />
           <span className="absolute inset-0 overflow-hidden rounded-full" aria-hidden="true">
-            <span className="lmm-shine absolute inset-y-0 left-0 w-1/3 bg-white/35 blur-[2px]" />
+            <span className="lmm-shine absolute inset-y-0 left-0 w-1/3 bg-white/25 blur-[2px]" />
           </span>
-          <span className="lmm-sway relative"><KshIcon className="h-7 w-7 text-amber-200" /></span>
-          {unread > 0 ? (
-            <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-[18px] text-white ring-2 ring-white">
-              {unread > 9 ? '9+' : unread}
-            </span>
-          ) : (
-            <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-white" aria-hidden="true" />
-          )}
+          <span className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-white/15">
+            <span className="lmm-sway"><KshIcon className="h-6 w-6 text-amber-200" /></span>
+            {unread > 0 ? (
+              <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-[18px] text-white ring-2 ring-white">
+                {unread > 9 ? '9+' : unread}
+              </span>
+            ) : (
+              <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-300 ring-2 ring-emerald-700" aria-hidden="true" />
+            )}
+          </span>
+          <span className="relative min-w-0 truncate text-[13px] font-bold tracking-wide">Lipa Mdogo Mdogo</span>
         </button>
 
         {/* md+: the hanging tab */}
