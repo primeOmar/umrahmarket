@@ -407,6 +407,14 @@ const ChatWidget = () => {
 
   const formatTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const toggleOpen = () => setIsOpen((v) => !v);
+
+  // Other parts of the site (e.g. the /faq page's 'Chat with us' button) open
+  // the chat by dispatching this event instead of reaching into this component.
+  useEffect(() => {
+    const openChat = () => setIsOpen(true);
+    window.addEventListener('umrahmarket:open-chat', openChat);
+    return () => window.removeEventListener('umrahmarket:open-chat', openChat);
+  }, []);
   const handlePhoneChange = (e) => setVisitorPhone(sanitizePhoneInput(e.target.value));
 
   /**

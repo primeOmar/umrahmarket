@@ -12,7 +12,8 @@ import {
   Globe,
   BookOpen,
   Users,
-  Newspaper, 
+  Newspaper,
+  HelpCircle,
 } from 'lucide-react';
 import KshIcon from '../savings/KshIcon';
 import logoImage from '../assets/umramarket.png';
@@ -374,6 +375,14 @@ const Header = ({ currentUser, onLogout, onAuthSuccess }) => {
           >
             <Sparkles className="h-4 w-4 text-amber-600" />
             <span className="text-sm font-semibold text-amber-700">Request Custom Package</span>
+          </Link>
+          <Link
+            to="/faq"
+            onClick={() => setMobileMenuOpen(false)}
+            className="w-full flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-100 hover:bg-gray-100 transition-colors duration-200"
+          >
+            <HelpCircle className="h-4 w-4 text-emerald-600" />
+            <span className="text-sm font-semibold text-gray-700">FAQs</span>
           </Link>
           <Link
             to="/verified"

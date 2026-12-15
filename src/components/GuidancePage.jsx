@@ -12,6 +12,9 @@ import {
 import Header from './Header';
 import Seo from './Seo';
 import FaqSection from './FaqSection';
+import { usePublicFaqs } from '../faq/publicFaqs';
+
+const GUIDANCE_FAQ_COUNT = 6;
 
 const SITE_ORIGIN = typeof window !== 'undefined' ? window.location.origin : 'https://www.umrahmarket.net';
 
@@ -123,7 +126,8 @@ const PhotoTile = ({ photo, className = '' }) => (
 );
 
 // ── Main page ──────────────────────────────────────────────────────────────
-const GuidancePage = ({ currentUser, onLogout, onAuthSuccess }) => {
+const GuidancePage = ({ currentUser, onLogout, onAuthSuccess, initialFaqs = null }) => {
+  const { faqs: guidanceFaqs } = usePublicFaqs(initialFaqs);
   const navigate = useNavigate();
   const [mode, setMode] = useState('umrah'); // 'umrah' | 'hajj'
   const [activeVideo, setActiveVideo] = useState(null);
@@ -266,7 +270,15 @@ const GuidancePage = ({ currentUser, onLogout, onAuthSuccess }) => {
       </section>
 
       {/* ── FAQ ── */}
-      <FaqSection />
+      {/* Dashboard FAQs (Superadmin → FAQs). /faq is their canonical home, so
+          no FAQPage structured data here — it would duplicate /faq's. */}
+      {guidanceFaqs?.length > 0 && (
+        <FaqSection
+          faqs={guidanceFaqs.slice(0, GUIDANCE_FAQ_COUNT).map((f) => ({ q: f.question, a: f.answer }))}
+          jsonLd={false}
+          moreLink
+        />
+      )}
 
       {/* ── CTA ── */}
       <section className="py-12 sm:py-16">

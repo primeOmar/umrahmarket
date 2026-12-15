@@ -4,24 +4,10 @@
 // If the FAQs can't load, nothing is shown and the chat works as before.
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Search, Sparkles } from 'lucide-react';
-import { resolveApiOrigin } from '../utils/apiBase';
 import { matchFaqs } from './faqMatch';
+import { loadPublicFaqs as loadFaqs } from '../faq/publicFaqs';
 
-const FAQ_URL = `${resolveApiOrigin('http://localhost:5000')}/api/faqs`;
 const TOP_COUNT = 4;
-
-let cache = null; // per page load: { at, faqs }
-const CACHE_MS = 5 * 60_000;
-
-async function loadFaqs() {
-  if (cache && Date.now() - cache.at < CACHE_MS) return cache.faqs;
-  const res = await fetch(FAQ_URL, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body = await res.json();
-  const faqs = Array.isArray(body?.data) ? body.data.filter((f) => f?.question && f?.answer) : [];
-  cache = { at: Date.now(), faqs };
-  return faqs;
-}
 
 function FaqItem({ faq, open, onToggle }) {
   return (
@@ -75,6 +61,7 @@ export default function FaqQuickAnswers() {
           <p className="text-xs text-gray-500">No instant answer for that. Start a chat below and our team will reply.</p>
         )}
       </div>
+      <a href="/faq" className="mt-2 inline-block text-xs font-semibold text-green-700 hover:underline">See all FAQs →</a>
     </section>
   );
 }

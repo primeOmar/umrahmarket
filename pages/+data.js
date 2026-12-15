@@ -9,6 +9,7 @@
 // free module with no browser globals, same constraint this file itself
 // follows.
 import { getLandingPageByPath, filterPackagesForLandingPage } from '../src/seo/landingPagesConfig.js';
+import { FALLBACK_FAQS, cleanFaqList } from '../src/faq/publicFaqs.js';
 
 const formatDistanceMeters = (value, label = 'Haram') => {
   const meters = Number(value);
@@ -96,7 +97,34 @@ const normalise = (pkg) => {
 // agent, landingPage, blogPosts, blogPost) — even when a branch only cares
 // about one of them — so consumers (+Page.jsx → App.jsx) never have to guess
 // which keys exist on a given page.
-const EMPTY = { packages: null, package: null, agents: null, agent: null, landingPage: null, blogPosts: null, blogPost: null };
+const EMPTY = { packages: null, package: null, agents: null, agent: null, landingPage: null, blogPosts: null, blogPost: null, faqs: null };
+
+// ── FAQs (/faq and /guidance) ─────────────────────────────────────────────
+// Cached for 60 s per server instance: crawler bursts then cost one API call,
+// and stay well under the API's per-IP rate limit. Never returns an empty
+// list — on failure (or no active FAQs) the built-in questions are used, so
+// the server-rendered page always has real content.
+const FAQ_PATHS = new Set(['/faq', '/guidance']);
+const FAQ_CACHE_MS = 60_000;
+let faqCache = { at: 0, faqs: null };
+
+async function loadFaqsForSsr() {
+  if (faqCache.faqs && Date.now() - faqCache.at < FAQ_CACHE_MS) return faqCache.faqs;
+  try {
+    const res = await fetch(`${BASE_API}/faqs`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) throw new Error(`FAQs fetch failed: ${res.status}`);
+    const faqs = cleanFaqList((await res.json())?.data);
+    if (!faqs.length) return FALLBACK_FAQS;
+    faqCache = { at: Date.now(), faqs };
+    return faqs;
+  } catch (err) {
+    console.error('[+data.js] SSR FAQs fetch failed, using built-in FAQs:', err.message);
+    return faqCache.faqs || FALLBACK_FAQS;
+  }
+}
 
 export default async function data(pageContext) {
   const pathname = pageContext.urlPathname || '/';
@@ -190,6 +218,10 @@ export default async function data(pageContext) {
       console.error('[+data.js] SSR blog list fetch failed, falling back to client fetch:', err.message);
       return EMPTY;
     }
+  }
+
+  if (FAQ_PATHS.has(pathname)) {
+    return { ...EMPTY, faqs: await loadFaqsForSsr() };
   }
 
   // ── Programmatic SEO landing pages ────────────────────────────────────

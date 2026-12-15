@@ -71,56 +71,24 @@ export default function LipaMdogoFab({ currentUser, onAuthSuccess }) {
     <>
       <div
         ref={wrapRef}
-        // Phones/tablets: a compact coin bottom-left, just above the bottom nav
-        // bar (site header and client dashboard both have one), so it never
-        // covers page content. md+: the full tab hanging from the left edge.
-        className={`pointer-events-none fixed z-[45] flex flex-col-reverse items-start gap-2 print:hidden
-                   left-3 bottom-[5.25rem] sm:left-4 sm:bottom-24
-                   md:bottom-auto md:left-0 md:top-1/2 md:-translate-y-1/2 md:flex-row md:items-center md:gap-0`}
+        // Every screen size: the tab hangs from the left edge, mid-height,
+        // with vertical "Lipa Mdogo Mdogo" text (slimmer on phones). The info
+        // card slides out beside it.
+        className="pointer-events-none fixed left-0 top-1/2 z-[45] flex -translate-y-1/2 items-center print:hidden"
         // Hover-to-open is for mouse users only; touch users tap the button.
         onPointerEnter={(e) => { if (e.pointerType === 'mouse') setOpen(true); }}
         onPointerLeave={(e) => { if (e.pointerType === 'mouse') setOpen(false); }}
       >
-        {/* Phones/tablets: labelled pill (coin + "Lipa Mdogo Mdogo"), so the
-            feature reads the same as the desktop tab. Width is capped so it
-            never reaches the chat launcher in the bottom-right corner. */}
         <button
           type="button"
           onClick={() => (open ? go() : setOpen(true))}
           aria-expanded={open}
           aria-label="Lipa Mdogo Mdogo — save for your Umrah little by little"
-          className={`lmm-float ${open ? 'lmm-paused' : ''} pointer-events-auto relative flex max-w-[calc(100vw-6.5rem)] items-center gap-2 rounded-full bg-gradient-to-r from-emerald-600 via-emerald-700 to-teal-800 py-1.5 pl-1.5 pr-3.5 text-left text-white shadow-[0_8px_22px_rgba(4,120,87,0.45)] ring-2 ring-amber-300/80 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 md:hidden`}
-        >
-          {/* Ripple rings that pulse outward so the pill is hard to miss */}
-          <span className="lmm-halo pointer-events-none absolute inset-0 rounded-full border-2 border-amber-300" aria-hidden="true" />
-          <span className="lmm-halo lmm-halo-delay pointer-events-none absolute inset-0 rounded-full border-2 border-emerald-400" aria-hidden="true" />
-          <span className="absolute inset-0 overflow-hidden rounded-full" aria-hidden="true">
-            <span className="lmm-shine absolute inset-y-0 left-0 w-1/3 bg-white/25 blur-[2px]" />
-          </span>
-          <span className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-white/15">
-            <span className="lmm-sway"><KshIcon className="h-6 w-6 text-amber-200" /></span>
-            {unread > 0 ? (
-              <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-[18px] text-white ring-2 ring-white">
-                {unread > 9 ? '9+' : unread}
-              </span>
-            ) : (
-              <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-300 ring-2 ring-emerald-700" aria-hidden="true" />
-            )}
-          </span>
-          <span className="relative min-w-0 truncate text-[13px] font-bold tracking-wide">Lipa Mdogo Mdogo</span>
-        </button>
-
-        {/* md+: the hanging tab */}
-        <button
-          type="button"
-          onClick={() => (open ? go() : setOpen(true))}
-          aria-expanded={open}
-          aria-label="Lipa Mdogo Mdogo — save for your Umrah little by little"
-          className={`lmm-float ${open ? 'lmm-paused' : ''} pointer-events-auto group relative hidden flex-col items-center gap-2 overflow-hidden rounded-r-2xl bg-gradient-to-b from-emerald-600 via-emerald-700 to-teal-800 px-2.5 py-4 text-white shadow-[4px_6px_24px_rgba(4,120,87,0.35)] ring-1 ring-white/20 transition-[padding] duration-300 hover:pl-3.5 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 md:flex`}
+          className={`lmm-float ${open ? 'lmm-paused' : ''} pointer-events-auto group relative flex flex-col items-center gap-1.5 overflow-hidden rounded-r-2xl bg-gradient-to-b from-emerald-600 via-emerald-700 to-teal-800 px-1.5 py-3 text-white shadow-[4px_6px_24px_rgba(4,120,87,0.35)] ring-1 ring-white/20 transition-[padding] duration-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 md:gap-2 md:px-2.5 md:py-4 md:hover:pl-3.5`}
         >
           <span className="lmm-shine pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-white/15 blur-[2px]" aria-hidden="true" />
-          <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/15">
-            <span className="lmm-sway"><KshIcon className="h-6 w-6 text-amber-200" /></span>
+          <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white/15 md:h-9 md:w-9">
+            <span className="lmm-sway"><KshIcon className="h-5 w-5 text-amber-200 md:h-6 md:w-6" /></span>
             <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-300" aria-hidden="true" />
             {unread > 0 && (
               <span className="absolute -bottom-1 -right-1 min-w-[16px] rounded-full bg-red-500 px-1 text-[9px] font-bold leading-4 text-white">
@@ -128,17 +96,17 @@ export default function LipaMdogoFab({ currentUser, onAuthSuccess }) {
               </span>
             )}
           </span>
-          <span className="relative text-xs font-bold uppercase tracking-[0.14em] [writing-mode:vertical-rl] rotate-180 whitespace-nowrap">
+          <span className="relative text-[10px] font-bold uppercase tracking-[0.12em] [writing-mode:vertical-rl] rotate-180 whitespace-nowrap md:text-xs md:tracking-[0.14em]">
             Lipa Mdogo Mdogo
           </span>
         </button>
 
-        {/* Info card — above the coin on phones, beside the tab on md+ */}
+        {/* Info card — slides out beside the tab */}
         <div
-          className={`w-[min(17rem,calc(100vw-2rem))] origin-bottom-left rounded-2xl border border-emerald-100 bg-white p-4 shadow-2xl transition-all duration-300 md:ml-2 md:w-[17rem] md:origin-left ${
+          className={`ml-2 w-[min(17rem,calc(100vw-4rem))] origin-left rounded-2xl border border-emerald-100 bg-white p-4 shadow-2xl transition-all duration-300 ${
             open
-              ? 'pointer-events-auto translate-x-0 translate-y-0 opacity-100'
-              : 'pointer-events-none translate-y-2 opacity-0 md:translate-y-0 md:-translate-x-3'
+              ? 'pointer-events-auto translate-x-0 opacity-100'
+              : 'pointer-events-none -translate-x-3 opacity-0'
           }`}
           role="dialog"
           aria-label="Lipa Mdogo Mdogo"

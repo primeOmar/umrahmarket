@@ -17,6 +17,7 @@ import PaymentCallback from './pages/PaymentCallback';
 import { getAllActivePackages, toggleFavourite, getFavourites, normalise } from './components/agent/packages/services/packagesApi';
 import SuperAdminRegister from './components/SuperAdminRegister';
 import GuidancePage from './components/GuidancePage';
+import FaqPage from './components/FaqPage';
 import CustomPackageGate from './components/CustomPackageGate';
 import ExperiencesPage from './components/ExperiencesPage';
 import VerifiedPage from './components/VerifiedPage';
@@ -168,6 +169,7 @@ function App({
   initialAgent = null,
   initialBlogPosts = null,
   initialBlogPost = null,
+  initialFaqs = null,
   initialPathname = '/',
   initialAuthReady = false,
 }) {
@@ -568,10 +570,29 @@ function App({
             <>
               {/* GuidancePage.jsx renders its own <Seo> — kept as the
                   single source of truth for this route's meta tags. */}
-              <GuidancePage />
+              <GuidancePage initialFaqs={initialFaqs} />
               <Footer />
             </>
           } />
+
+          {/* FAQ page — answers come from Superadmin → FAQs (server-rendered
+              via pages/+data.js; meta + FAQPage JSON-LD in pages/+Head.jsx). */}
+          <Route path="/faq" element={
+            <>
+              <Header
+                currentUser={currentUser}
+                onLogout={handleLogout}
+                onAuthSuccess={(user) => {
+                  setCurrentUser(user);
+                  userStore.set(user);
+                }}
+              />
+              <FaqPage initialFaqs={initialFaqs} />
+              <Footer />
+            </>
+          } />
+          <Route path="/faqs" element={<Navigate to="/faq" replace />} />
+          <Route path="/frequently-asked-questions" element={<Navigate to="/faq" replace />} />
 
           <Route path="/custom-package" element={
             <>

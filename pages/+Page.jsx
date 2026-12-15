@@ -15,6 +15,8 @@ export default function Page() {
   // '/blog' (list) and '/blog/:slug' (post detail).
   const initialBlogPosts = pageContext.data?.blogPosts ?? null;
   const initialBlogPost = pageContext.data?.blogPost ?? null;
+  // Only populated on /faq and /guidance.
+  const initialFaqs = pageContext.data?.faqs ?? null;
 
   return (
     <App
@@ -23,6 +25,7 @@ export default function Page() {
       initialAgent={initialAgent}
       initialBlogPosts={initialBlogPosts}
       initialBlogPost={initialBlogPost}
+      initialFaqs={initialFaqs}
       initialPathname={pageContext.urlPathname || '/'}
       initialAuthReady={pageContext.urlPathname === '/'}
     />

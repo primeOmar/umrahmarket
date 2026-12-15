@@ -4,6 +4,18 @@
       "includeFiles": "{dist/server/**,node_modules/react-router/**,node_modules/react-router-dom/**}"
     }
   },
+  "redirects": [
+    {
+      "source": "/faqs",
+      "destination": "/faq",
+      "permanent": true
+    },
+    {
+      "source": "/frequently-asked-questions",
+      "destination": "/faq",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/backend-proxy/:path*",

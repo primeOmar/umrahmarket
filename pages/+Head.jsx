@@ -3,6 +3,10 @@ import { usePageContext } from 'vike-react/usePageContext';
 import { createPackagePath } from '../src/utils/packageSeo';
 import { getLandingPageByPath } from '../src/seo/landingPagesConfig.js';
 import { FAQS as SHARED_FAQS } from '../src/components/FaqSection.jsx';
+import { FALLBACK_FAQS, FAQ_PAGE_TITLE, FAQ_PAGE_DESCRIPTION } from '../src/faq/publicFaqs.js';
+
+// JSON for a <script type="application/ld+json">, safe even if text contains "</script>".
+const ldJson = (obj) => JSON.stringify(obj).replace(/</g, '\\u003c');
 
 // window.location.origin doesn't exist server-side, so the canonical host is
 // hardcoded here (confirmed: umrahmarket.net redirects to this www host).
@@ -484,6 +488,35 @@ function PageHead() {
         <meta name="keywords" content="verified umrah agents kenya, hajj travel agents kenya, umrah travel agency kenya" />
         <meta name="robots" content="index, follow" />
         <link rel="canonical" href={`${SITE_ORIGIN}/agents`} />
+      </>
+    );
+  }
+
+  if (pathname === '/faq') {
+    const canonical = `${SITE_ORIGIN}/faq`;
+    const list = Array.isArray(pageContext.data?.faqs) && pageContext.data.faqs.length ? pageContext.data.faqs : FALLBACK_FAQS;
+    const faqSchema = buildFaqJsonLd(list.map((f) => ({ q: f.question, a: f.answer })));
+    const breadcrumbSchema = buildBreadcrumbJsonLd([
+      { name: 'Home', path: '/' },
+      { name: 'FAQs', path: '/faq' },
+    ]);
+    return (
+      <>
+        <title>{FAQ_PAGE_TITLE}</title>
+        <meta name="description" content={FAQ_PAGE_DESCRIPTION} />
+        <meta name="robots" content="index, follow" />
+        <link rel="canonical" href={canonical} />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="UmrahMarket" />
+        <meta property="og:title" content={FAQ_PAGE_TITLE} />
+        <meta property="og:description" content={FAQ_PAGE_DESCRIPTION} />
+        <meta property="og:image" content={`${SITE_ORIGIN}/umramarket1.png`} />
+        <meta property="og:url" content={canonical} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={FAQ_PAGE_TITLE} />
+        <meta name="twitter:description" content={FAQ_PAGE_DESCRIPTION} />
+        <script id="seo-json-ld-faq" type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(faqSchema) }} />
+        <script id="seo-json-ld-breadcrumb" type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbSchema) }} />
       </>
     );
   }

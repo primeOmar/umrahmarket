@@ -16,7 +16,8 @@
 // Swap in your own real, current figures before shipping; placeholder
 // ranges are marked.
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronDown, ArrowRight } from 'lucide-react';
 
 const FAQS = [
   {
@@ -59,7 +60,12 @@ const buildFaqJsonLd = (faqs) => ({
   })),
 });
 
-const FaqSection = ({ faqs = FAQS }) => (
+// Props:
+//   faqs       [{ q, a }] — defaults to the built-in list above
+//   jsonLd     emit FAQPage structured data (off where another page — /faq —
+//              is the canonical home of the same questions)
+//   moreLink   show a "See all FAQs" link to /faq underneath
+const FaqSection = ({ faqs = FAQS, jsonLd = true, moreLink = false }) => (
   <section className="border-t border-gray-100 bg-gray-50/60">
     <div className="container mx-auto px-4 sm:px-6 py-12 sm:py-16 max-w-3xl">
       <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wider mb-2">FAQ</p>
@@ -74,15 +80,26 @@ const FaqSection = ({ faqs = FAQS }) => (
               {f.q}
               <ChevronDown className="h-4 w-4 flex-shrink-0 text-gray-400 transition-transform group-open:rotate-180" />
             </summary>
-            <p className="mt-3 text-sm text-gray-600 leading-relaxed">{f.a}</p>
+            <p className="mt-3 text-sm text-gray-600 leading-relaxed whitespace-pre-line">{f.a}</p>
           </details>
         ))}
       </div>
 
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(buildFaqJsonLd(faqs)) }}
-      />
+      {moreLink && (
+        <Link
+          to="/faq"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-5 py-2.5 text-sm font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-50"
+        >
+          See all FAQs <ArrowRight className="h-4 w-4" />
+        </Link>
+      )}
+
+      {jsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(buildFaqJsonLd(faqs)) }}
+        />
+      )}
     </div>
   </section>
 );
