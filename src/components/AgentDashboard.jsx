@@ -1995,6 +1995,13 @@ const AgentDashboard = ({ user, onLogout }) => {
     }
   };
 
+  // Approved agents need a BANK account on file (it becomes their Paystack
+  // subaccount once Umrah Market approves it). Until they add one (or after
+  // it was rejected), the popup opens on every dashboard visit and a banner
+  // stays at the top. "Remind me later" only closes it for now.
+  const needsBankDetails = verificationStatus?.isApproved === true && !!payoutSummary
+    && (!payoutSummary.bank || payoutSummary.bank.status === 'rejected');
+
   const promptPayoutIfMissing = async (context, { force = false } = {}) => {
     if (!force && sessionStorage.getItem(PAYOUT_PROMPT_DISMISSED_KEY)) return;
     const summary = await fetchPayoutSummary();
@@ -2009,7 +2016,11 @@ const AgentDashboard = ({ user, onLogout }) => {
   useEffect(() => {
     if (verificationLoading || payoutPromptCheckedRef.current) return;
     payoutPromptCheckedRef.current = true;
-    if (verificationStatus?.hasUploadedAllRequired) promptPayoutIfMissing('documents');
+    if (verificationStatus?.isApproved === true) {
+      fetchPayoutSummary().then((summary) => {
+        if (summary && (!summary.bank || summary.bank.status === 'rejected')) setPayoutModal('required');
+      });
+    } else if (verificationStatus?.hasUploadedAllRequired) promptPayoutIfMissing('documents');
     else fetchPayoutSummary();
   }, [verificationLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -2677,6 +2688,27 @@ const AgentDashboard = ({ user, onLogout }) => {
           className={`p-4 md:p-8 pb-24 lg:pb-8 transition-all ${emailVerified ? '' : 'pointer-events-none blur-[2px] select-none'}`}
           aria-hidden={!emailVerified}
         >
+          {needsBankDetails && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600" />
+                <div>
+                  <p className="text-sm font-semibold text-amber-900">
+                    {payoutSummary?.bank?.status === 'rejected' ? 'Your bank details need changes' : 'Add your bank details to receive payments'}
+                  </p>
+                  <p className="text-xs text-amber-800">
+                    {payoutSummary?.bank?.status === 'rejected' && payoutSummary.bank.rejectionReason
+                      ? payoutSummary.bank.rejectionReason
+                      : 'Your account is approved. Pilgrims can only pay you by card once your bank account is added and verified.'}
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setPayoutModal('required')}
+                className="flex-shrink-0 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700">
+                Add bank details
+              </button>
+            </div>
+          )}
           <SuspendedBanner
             rows={suspended.rows}
             onPackagesTab={activeTab === 'packages'}

@@ -52,23 +52,26 @@ const Row = ({ label, children, mono }) => (
 
 // ── One submission with approve / reject ────────────────────────────────────
 const SubmissionCard = ({ request, detail, onChanged }) => {
-  const [mode, setMode] = useState(null); // null | 'approve' | 'reject'
+  const [mode, setMode] = useState(null); // null | 'approve' | 'reject' | 'revoke'
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [actError, setActError] = useState('');
   const isBank = detail.method === 'bank';
 
   const act = async (action) => {
     setBusy(true);
+    setActError('');
     try {
       const res = await request('POST', `/superadmin/payout-details/${detail.id}/${action}`, {
         expectedUpdatedAt: detail.updatedAt,
-        ...(action === 'reject' ? { reason } : {}),
+        ...(action === 'reject' || action === 'revoke' ? { reason } : {}),
       });
-      toast.success(res.message || (action === 'approve' ? 'Approved' : 'Rejected'));
+      toast.success(res.message || (action === 'approve' ? 'Approved' : action === 'revoke' ? 'Disapproved' : 'Rejected'));
       setMode(null); setReason('');
       onChanged?.();
     } catch (err) {
       toast.error(err.message);
+      setActError(err.message || 'Something went wrong');
       if (err.body?.code === 'STALE' || err.body?.code === 'NOT_PENDING') onChanged?.();
     } finally {
       setBusy(false);
@@ -111,13 +114,52 @@ const SubmissionCard = ({ request, detail, onChanged }) => {
       {detail.status === 'rejected' && detail.rejectionReason && (
         <p className="text-xs text-red-700 bg-red-50 rounded-lg px-3 py-2 mt-2">Rejection reason: {detail.rejectionReason}</p>
       )}
-      {detail.providerError && detail.status === 'pending' && (
+      {actError && (
+        <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mt-2">
+          <span className="font-semibold">{mode === 'revoke' ? 'Not disapproved. ' : isBank && mode === 'approve' ? 'Paystack subaccount not created. ' : 'Failed. '}</span>{actError}
+        </p>
+      )}
+      {detail.providerError && detail.status !== 'approved' && !actError && (
         <p className="text-xs text-red-700 bg-red-50 rounded-lg px-3 py-2 mt-2">Last approval attempt failed: {detail.providerError}</p>
       )}
 
-      {detail.status === 'pending' && !detail.decryptFailed && (
+      {detail.status === 'approved' && !detail.decryptFailed && (
         <div className="mt-3">
           {mode === null && (
+            <button onClick={() => setMode('revoke')} className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-white border border-red-200 text-red-700 hover:bg-red-50">
+              <X className="h-4 w-4" />Disapprove
+            </button>
+          )}
+          {mode === 'revoke' && (
+            <div className="rounded-xl bg-red-50 border border-red-200 p-3 space-y-2">
+              <p className="text-xs text-red-900">
+                {isBank
+                  ? 'Payments stop going to this bank account: the agency’s Paystack subaccount is unlinked and deactivated, so pilgrims cannot pay this agency by card until you approve again.'
+                  : 'Automatic M-Pesa payouts to this destination stop.'}
+                {' '}The agent sees your reason and can send new details. You can also approve these again later.
+              </p>
+              <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500}
+                placeholder="Reason the agency will see, e.g. 'Please confirm the account name matches your company'"
+                className="w-full px-3 py-2 border border-red-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-300" />
+              <div className="flex gap-2">
+                <button disabled={busy || reason.trim().length < 5} onClick={() => act('revoke')} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-red-600 text-white hover:bg-red-700 disabled:opacity-50">
+                  {busy && <Loader2 className="h-4 w-4 animate-spin" />}Disapprove
+                </button>
+                <button disabled={busy} onClick={() => { setMode(null); setReason(''); setActError(''); }} className="px-3 py-2 rounded-xl text-sm text-gray-600 hover:bg-gray-100">Cancel</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(detail.status === 'pending' || detail.status === 'rejected') && !detail.decryptFailed && (
+        <div className="mt-3">
+          {mode === null && detail.status === 'rejected' && (
+            <button onClick={() => setMode('approve')} className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700">
+              <CheckCircle2 className="h-4 w-4" />Approve
+            </button>
+          )}
+          {mode === null && detail.status === 'pending' && (
             <div className="flex gap-2">
               <button onClick={() => setMode('approve')} className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700">
                 <CheckCircle2 className="h-4 w-4" />Approve

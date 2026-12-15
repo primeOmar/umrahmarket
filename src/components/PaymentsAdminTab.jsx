@@ -369,8 +369,60 @@ const PayoutsSection = ({ request }) => {
 };
 
 // ── Paystack subaccounts ────────────────────────────────────────────────────
-const SubaccountsSection = ({ request, agents }) => {
-  const list = useLoad(request, '/superadmin/payments/paystack/subaccounts');
+// Agencies' bank details become a Paystack subaccount only when you approve
+// them under "Agency payout details". This lists the ones still waiting
+// (and any Paystack refused) so they aren't mistaken for missing.
+const PendingBankApprovals = ({ request, onOpenReview }) => {
+  const pending = useLoad(request, '/superadmin/payout-details?status=pending');
+  const rows = (pending.data?.data || []).filter((r) => r.method === 'bank');
+  if (pending.loading || rows.length === 0) return null;
+  return (
+    <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-amber-900">{rows.length} agenc{rows.length === 1 ? 'y has' : 'ies have'} sent bank details waiting for your approval</p>
+          <p className="text-xs text-amber-800">Their Paystack subaccount is created automatically when you approve the bank details.</p>
+        </div>
+        {onOpenReview && (
+          <button type="button" onClick={onOpenReview} className={`${btnCls} bg-amber-600 text-white hover:bg-amber-700`}>Review and approve</button>
+        )}
+      </div>
+      <ul className="mt-2 space-y-1 text-xs text-amber-900">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <span className="font-medium">{r.agentName || r.agentEmail || shortId(r.agentId)}</span>
+            {' · '}{r.bankName} {r.accountNumber} ({r.currency})
+            {r.providerError && <span className="block text-red-700">Last approval failed, Paystack said: {r.providerError}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
+const PS_STATUS = {
+  found:    { label: 'In Paystack', cls: 'text-emerald-700' },
+  inactive: { label: 'Inactive in Paystack', cls: 'text-amber-700' },
+  missing:  { label: 'Not in Paystack (this mode)', cls: 'text-red-700' },
+  error:    { label: 'Could not check', cls: 'text-red-700' },
+};
+
+const SubaccountsSection = ({ request, agents, onOpenReview }) => {
+  const [check, setCheck] = useState(false);
+  const list = useLoad(request, `/superadmin/payments/paystack/subaccounts${check ? '?check=1' : ''}`);
+  const [syncing, setSyncing] = useState('');
+  const [syncError, setSyncError] = useState('');
+  const resync = async (agentId, currency) => {
+    setSyncing(`${agentId}|${currency}`); setSyncError('');
+    try {
+      const res = await request('POST', '/superadmin/payments/paystack/subaccounts/resync', { agentId, currency });
+      toast.success(res.message || 'Paystack subaccount created');
+      list.reload();
+    } catch (err) {
+      setSyncError(err.message || 'Paystack refused the request');
+      toast.error(err.message || 'Paystack refused the request');
+    } finally { setSyncing(''); }
+  };
   const [form, setForm] = useState({ agentId: '', currency: 'KES', businessName: '', settlementBank: '', accountNumber: '', contactEmail: '', subaccountCode: '' });
   // 'link': attach a subaccount already created in the Paystack dashboard (works in Test mode).
   const [mode, setMode] = useState('link');
@@ -393,9 +445,49 @@ const SubaccountsSection = ({ request, agents }) => {
   };
 
   const rows = list.data?.data || [];
+  const keyMode = list.data?.mode;
+  const missingSubs = list.data?.approvedWithoutSubaccount || [];
+  const syncBtn = (agentId, currency, label) => (
+    <button type="button" disabled={!!syncing} onClick={() => resync(agentId, currency)}
+      className={`${btnCls} bg-blue-600 text-white hover:bg-blue-700 !py-1 !text-xs`}>
+      {syncing === `${agentId}|${currency}` ? <Loader2 className="w-3 h-3 animate-spin" /> : null}{label}
+    </button>
+  );
   return (
     <Card title="Paystack agency subaccounts" subtitle="Paystack sends each agency's share (package price minus the standard 6%; Paystack's fee comes out of the 6%) straight to this bank account. One per agency per currency.">
       <ErrorNote error={list.error} />
+      <ErrorNote error={syncError} />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-gray-600">
+          Server key: {keyMode === 'live'
+            ? <span className="font-semibold text-emerald-700">LIVE</span>
+            : keyMode === 'test'
+              ? <span className="font-semibold text-amber-700">TEST (subaccounts are made in Paystack's Test mode)</span>
+              : keyMode === 'not-configured' ? <span className="font-semibold text-red-700">not set (PAYSTACK_SECRET_KEY missing)</span> : '…'}
+        </p>
+        <button type="button" onClick={() => (check ? list.reload() : setCheck(true))} disabled={list.loading}
+          className={`${btnCls} bg-gray-100 text-gray-700 hover:bg-gray-200 !py-1 !text-xs`}>
+          {list.loading && check ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}Check with Paystack
+        </button>
+      </div>
+      {missingSubs.length > 0 && (
+        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3">
+          <p className="text-sm font-semibold text-red-800">Approved bank details with no Paystack subaccount ({missingSubs.length})</p>
+          <p className="text-xs text-red-700">These agencies can't be paid by card yet. Create the subaccount from their approved details:</p>
+          <ul className="mt-2 space-y-2">
+            {missingSubs.map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 text-xs text-red-900">
+                <span>
+                  <span className="font-medium">{b.agentName || b.agentEmail || shortId(b.agentId)}</span> · {b.bankName} {b.accountNumber} ({b.currency})
+                  {b.providerError && <span className="block text-red-700">Last error from Paystack: {b.providerError}</span>}
+                </span>
+                {syncBtn(b.agentId, b.currency, 'Create in Paystack')}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <PendingBankApprovals request={request} onOpenReview={onOpenReview} />
       <div className="flex gap-2 mb-3">
         {[['link', 'Link existing code'], ['create', 'Create new']].map(([id, label]) => (
           <button key={id} type="button" onClick={() => setMode(id)}
@@ -438,10 +530,18 @@ const SubaccountsSection = ({ request, agents }) => {
       </form>
       {rows.length === 0 ? <Empty>No subaccounts yet. Paystack checkout is refused for agencies without one.</Empty> : (
         <table className="w-full text-sm">
-          <thead><tr className="text-xs text-gray-500 uppercase text-left"><th className="py-2">Agency</th><th>Currency</th><th>Subaccount</th><th>Verified</th></tr></thead>
+          <thead><tr className="text-xs text-gray-500 uppercase text-left"><th className="py-2">Agency</th><th>Currency</th><th>Subaccount</th><th>Verified</th>{list.data?.checked && <th>Paystack</th>}</tr></thead>
           <tbody className="divide-y divide-gray-50">
             {rows.map((r) => (
-              <tr key={r.id}><td className="py-2">{r.agentName || agentLabel(agents, r.agent_id)}</td><td>{r.settlement_currency}</td><td className="font-mono text-xs">{r.paystack_subaccount_code}</td><td className="text-xs text-gray-500">{r.verified_at ? fmtDate(r.verified_at) : <span className="inline-flex items-center gap-1 text-amber-700"><Clock className="w-3 h-3" />Not verified</span>}</td></tr>
+              <tr key={r.id}><td className="py-2">{r.agentName || agentLabel(agents, r.agent_id)}</td><td>{r.settlement_currency}</td><td className="font-mono text-xs">{r.paystack_subaccount_code}</td><td className="text-xs text-gray-500">{r.verified_at ? fmtDate(r.verified_at) : <span className="inline-flex items-center gap-1 text-amber-700"><Clock className="w-3 h-3" />Not verified</span>}</td>
+                {list.data?.checked && (
+                  <td className="text-xs">
+                    <span className={`font-medium ${(PS_STATUS[r.paystackStatus] || PS_STATUS.error).cls}`}>{(PS_STATUS[r.paystackStatus] || PS_STATUS.error).label}</span>
+                    {r.paystackStatus === 'found' && r.paystackAccount && <span className="block text-gray-500">{r.paystackBusinessName} · {r.paystackAccount}</span>}
+                    {r.paystackError && <span className="block text-red-600">{r.paystackError}</span>}
+                    {(r.paystackStatus === 'missing' || r.paystackStatus === 'error') && <span className="mt-1 block">{syncBtn(r.agent_id, r.settlement_currency, 'Re-create in Paystack')}</span>}
+                  </td>
+                )}</tr>
             ))}
           </tbody>
         </table>
@@ -485,7 +585,7 @@ export default function PaymentsAdminTab({ request, agents = [] }) {
       {section === 'payouts' && <PayoutsSection request={request} />}
       {section === 'accounts' && <PayoutAccountsSection request={request} agents={agents} />}
       {section === 'tariffs' && <TariffsSection request={request} />}
-      {section === 'paystack' && <SubaccountsSection request={request} agents={agents} />}
+      {section === 'paystack' && <SubaccountsSection request={request} agents={agents} onOpenReview={() => setSection('agency-details')} />}
     </div>
   );
 }

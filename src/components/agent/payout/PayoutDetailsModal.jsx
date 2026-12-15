@@ -40,6 +40,11 @@ const COPY = {
     title: 'Add your payout details',
     body: 'Your package is saved. Before pilgrims can pay you, tell us where to send your money.',
   },
+  required: {
+    eyebrow: 'Account approved',
+    title: 'Add your bank details',
+    body: 'Your documents are approved. Add the bank account where you want to receive payments for your bookings. We verify it and set up your payments, then pilgrims can pay you by card. This reminder shows until your bank account is added.',
+  },
   settings: {
     eyebrow: 'Payouts',
     title: 'Payout details',
@@ -300,8 +305,9 @@ export default function PayoutDetailsModal({ isOpen, onClose, onSaved, context =
     if (!isOpen) return;
     setEditing({ bank: false, mpesa: false });
     setJustSaved('');
+    if (context === 'required') setTab('bank');
     load();
-  }, [isOpen, load]);
+  }, [isOpen, load, context]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -393,7 +399,7 @@ export default function PayoutDetailsModal({ isOpen, onClose, onSaved, context =
           <button type="button" onClick={onClose}
             className="px-4 py-2 rounded-xl text-sm font-semibold"
             style={{ color: GREEN, background: '#F0F8F0', border: '1px solid #C8DFC8' }}>
-            {details?.hasAny ? 'Done' : 'Remind me later'}
+            {context === 'required' ? (details?.bank && details.bank.status !== 'rejected' ? 'Done' : 'Remind me later') : (details?.hasAny ? 'Done' : 'Remind me later')}
           </button>
         </div>
       </div>
