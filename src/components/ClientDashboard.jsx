@@ -32,6 +32,8 @@ import { isEmailVerified } from '../utils/emailVerification';
 import { createPackagePath } from '../utils/packageSeo';
 import CustomPackageRequest from './CustomPackageRequest';
 import PaymentPlansTab from '../paymentPlans/PaymentPlansTab';
+import MyPassportsPanel from '../passport/MyPassportsPanel';
+import NotificationsBell from '../notifications/NotificationsBell';
 
 // A package's `location` is one of three coverage tiers set by the agent in
 // CreatePackageModal ("Primary Location"), not a single free-text city —
@@ -1766,7 +1768,6 @@ const ClientDashboard = ({ user, onLogout }) => {
     const saved = localStorage.getItem('darkMode');
     return saved ? JSON.parse(saved) : false;
   });
-  const [showNotifications, setShowNotifications] = useState(false);
   const [currentUser, setCurrentUser] = useState(user);
   const emailVerified = isEmailVerified(currentUser || user);
   
@@ -1934,6 +1935,7 @@ const ClientDashboard = ({ user, onLogout }) => {
     { id: 'bookings', icon: Calendar, label: 'My Bookings', count: bookings.length },
     { id: 'favorites', icon: Heart, label: 'Favorites', count: favorites.length },
     { id: 'messages', icon: MessageCircle, label: 'Messages', count: unreadCount },
+    { id: 'passports', icon: Shield, label: 'My Passports', count: 0 },
     { id: 'plans', icon: Wallet, label: 'Payment Plans', count: 0 },
     { id: 'packages', icon: Home, label: 'Discover Packages', count: 0 },
     { id: 'custom', icon: Sparkles, label: 'Custom Request', count: 0 },
@@ -2392,6 +2394,9 @@ const ClientDashboard = ({ user, onLogout }) => {
       case 'packages':
         return <PackageDiscovery darkMode={darkMode} onPackageSelect={handleViewPackage} onBook={handleBookPackage} packages={availablePackages} loading={packagesLoading} error={packagesError} onRetry={refetchPackages}         favorites={favorites} onToggleFav={handleToggleFavourite} bookings={bookings} onRequestCustom={() => setActiveTab('custom')} />;
 
+      case 'passports':
+        return <MyPassportsPanel user={user} darkMode={darkMode} />;
+
       case 'plans':
         return <PaymentPlansTab darkMode={darkMode} packages={availablePackages} onBrowse={() => setActiveTab('packages')} />;
 
@@ -2546,9 +2551,10 @@ const ClientDashboard = ({ user, onLogout }) => {
                 <button onClick={() => setDarkMode(!darkMode)} className={`p-2 rounded-lg transition-colors ${darkMode ? 'hover:bg-gray-700' : 'hover:bg-gray-100'}`}>
                   {darkMode ? <Sun className="h-5 w-5 text-gray-300" /> : <Moon className="h-5 w-5 text-gray-600" />}
                 </button>
-                <button onClick={() => setShowNotifications(!showNotifications)} className={`p-2 rounded-lg transition-colors relative ${darkMode ? 'hover:bg-gray-700' : 'hover:bg-gray-100'}`}>
-                  <Bell className={`h-5 w-5 ${darkMode ? 'text-gray-300' : 'text-gray-600'}`} />
-                </button>
+<NotificationsBell
+                  darkMode={darkMode}
+                  onOpenItem={(n) => { if (String(n.type || '').startsWith('passport')) setActiveTab('passports'); }}
+                />
                 <div className="hidden sm:flex items-center gap-2 ml-1">
                   <span className={`text-sm font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>{user?.firstName || user?.name || 'User'}</span>
                   <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-bold text-sm">

@@ -41,7 +41,11 @@ export default function PassportVerificationModal({
   onProgressChange,
   onClose,
   onVerified,
+  // 'reupload': from the pilgrim's dashboard after booking, so the last
+  // button says Done instead of Continue to payment.
+  mode = 'booking',
 }) {
+  const doneLabel = mode === 'reupload' ? 'Done' : 'Continue to payment';
   const emptyForm = {
     surname: '', givenNames: '', passportNumber: '',
     nationality: '', dateOfBirth: '', passportExpiry: '',
@@ -511,13 +515,13 @@ export default function PassportVerificationModal({
                 <ShieldCheck className="h-8 w-8 text-blue-500" />
               </div>
               <h3 className="text-lg font-bold text-gray-900 mb-2">We’ll verify this manually</h3>
-              <p className="text-sm text-gray-600 mb-6 px-2">{result?.message || 'Your booking can continue. Our team will verify your passport before travel.'}</p>
+              <p className="text-sm text-gray-600 mb-6 px-2">{result?.message || (mode === 'reupload' ? 'Our team will check your passport by hand and notify you.' : 'Your booking can continue. Our team will verify your passport before travel.')}</p>
               {autoAdvancing ? (
                 <div className="flex items-center justify-center gap-2 text-sm font-semibold text-emerald-700">
                   <Loader2 className="h-4 w-4 animate-spin" /> Continuing to the next traveler…
                 </div>
               ) : (
-                <button className={greenBtn} style={greenStyle} onClick={proceedToPayment}>Continue to payment <ArrowRight className="h-4 w-4" /></button>
+                <button className={greenBtn} style={greenStyle} onClick={proceedToPayment}>{doneLabel} <ArrowRight className="h-4 w-4" /></button>
               )}
             </div>
           )}
@@ -528,14 +532,16 @@ export default function PassportVerificationModal({
               <div className="mx-auto w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center mb-4">
                 <CheckCircle2 className="h-9 w-9 text-emerald-600" />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Passport verified</h3>
-              <p className="text-sm text-gray-600 mb-6 px-2">Your passport details were confirmed. You can now proceed to payment.</p>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">Passport check passed</h3>
+              <p className="text-sm text-gray-600 mb-6 px-2">
+                Your passport details were confirmed. Our team does a final check before it is shared with your agent{mode === 'reupload' ? '; we will notify you.' : '. You can now proceed to payment.'}
+              </p>
               {autoAdvancing ? (
                 <div className="flex items-center justify-center gap-2 text-sm font-semibold text-emerald-700">
                   <Loader2 className="h-4 w-4 animate-spin" /> Continuing to the next traveler…
                 </div>
               ) : (
-                <button className={greenBtn} style={greenStyle} onClick={proceedToPayment}>Continue to payment <ArrowRight className="h-4 w-4" /></button>
+                <button className={greenBtn} style={greenStyle} onClick={proceedToPayment}>{doneLabel} <ArrowRight className="h-4 w-4" /></button>
               )}
             </div>
           )}

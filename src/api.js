@@ -539,6 +539,21 @@ export const saveBankPayoutDetails = (payload) =>
 export const saveMpesaPayoutDetails = (payload) =>
   request({ method: 'put', url: '/agent-payout-details/mpesa', data: payload }).then((r) => r.data);
 
+// ── Passports & notifications ──────────────────────────────────────────────
+// Pilgrim: own passports with their review stage, and a 5-minute image link.
+export const getMyPassports = () =>
+  request({ method: 'get', url: '/passport/mine' }).then((r) => r.data);
+export const getMyPassportImage = (id) =>
+  request({ method: 'get', url: `/passport/mine/${encodeURIComponent(id)}/image` }).then((r) => r.data);
+// Agent: a traveler's passport scan, only once UmrahMarket approved it.
+export const getAgentPassportImage = (id) =>
+  request({ method: 'get', url: `/bookings/agent-clients/passports/${encodeURIComponent(id)}/image` }).then((r) => r.data);
+// In-app notifications (dashboard bell).
+export const getNotifications = () =>
+  request({ method: 'get', url: '/notifications' }).then((r) => r.data);
+export const markNotificationsRead = (ids) =>
+  request({ method: 'post', url: '/notifications/read', data: ids ? { ids } : {} }).then((r) => r.data);
+
 export default {
   registerClient, registerAgent, login, googleLogin,
   logout, refreshToken, getMe, requestPasswordReset,

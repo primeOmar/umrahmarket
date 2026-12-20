@@ -27,6 +27,9 @@ import AgentProfileSettings from './AgentProfileSettings';
 import { useBookingNotifications } from '../hooks/useBookingNotifications';
 import { getAgentVerificationStatus, requestDocumentReview, getMe, uploadAgentLogo, getMyPayoutDetails } from '../api';
 import PayoutDetailsModal from './agent/payout/PayoutDetailsModal';
+import AgentTravelerPassports from './agent/clients/AgentTravelerPassports';
+import useUserNotifications from '../notifications/useUserNotifications';
+import { NotificationList } from '../notifications/NotificationsBell';
 import umLogo from '../assets/umramarket.png';
 import EmailVerificationBanner from './EmailVerificationBanner';
 import { isEmailVerified } from '../utils/emailVerification';
@@ -497,7 +500,7 @@ const ClientRow = ({ client, onMessage, onIdCard, selectMode, selected, onToggle
             type="button"
             onClick={() => client.passportVerified && onToggleSelect(client)}
             disabled={!client.passportVerified}
-            title={client.passportVerified ? 'Select for batch ID card' : 'Passport not verified yet'}
+            title={client.passportVerified ? 'Select for batch ID card' : 'Passport is being verified by UmrahMarket'}
             className={`w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
               !client.passportVerified ? 'border-gray-200 bg-gray-50 cursor-not-allowed' :
               selected ? 'border-emerald-600 bg-emerald-600' : 'border-gray-300 hover:border-emerald-400'
@@ -558,36 +561,16 @@ const ClientRow = ({ client, onMessage, onIdCard, selectMode, selected, onToggle
                 ))}
               </div>
 
-              {/* Passport section */}
-              <div className="bg-white rounded-xl border border-blue-100 p-3">
-                <p className="text-xs font-bold text-blue-700 flex items-center gap-1.5 mb-2">
-                  <Shield className="h-3.5 w-3.5" /> Passport / Travel Docs
-                </p>
-                {client.passportVerified ? (
-                  <div className="flex items-center gap-2 text-emerald-600">
-                    <CheckCircle className="h-4 w-4" />
-                    <span className="text-xs font-semibold">Passport verified</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 text-amber-600">
-                    <AlertCircle className="h-4 w-4" />
-                    <span className="text-xs">Passport not yet verified</span>
-                  </div>
-                )}
-                {client.passportExpiry && (
-                  <p className="text-[11px] text-gray-400 mt-1">
-                    Expiry: {new Date(client.passportExpiry).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' })}
-                  </p>
-                )}
-                {client.passportVerified && (
-                  <button
-                    onClick={() => onIdCard(client)}
-                    className="w-full mt-2.5 flex items-center justify-center gap-1.5 py-2 bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg hover:bg-blue-100 transition-colors"
-                  >
-                    <CreditCard className="h-3.5 w-3.5" /> View Umrah ID Card
-                  </button>
-                )}
-              </div>
+              {/* Passports: details + scan only after UmrahMarket's approval */}
+              <AgentTravelerPassports client={client} />
+              {client.passportVerified && (
+                <button
+                  onClick={() => onIdCard(client)}
+                  className="w-full flex items-center justify-center gap-1.5 py-2 bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg hover:bg-blue-100 transition-colors"
+                >
+                  <CreditCard className="h-3.5 w-3.5" /> View Umrah ID Card
+                </button>
+              )}
 
               {client.notes && (
                 <div className="bg-amber-50 border border-amber-100 rounded-xl p-3">
@@ -2190,6 +2173,9 @@ const AgentDashboard = ({ user, onLogout }) => {
     markAllRead: markAllNotificationsRead,
     dismissToast,
   } = useBookingNotifications(agentPackages);
+  // Account updates (passport released to you, …) from /api/notifications.
+  const accountUpdates = useUserNotifications();
+  const bellCount = bookingUnreadCount + accountUpdates.unread;
 
   // Refetch clients list whenever a new booking arrives
   useEffect(() => {
@@ -2571,9 +2557,9 @@ const AgentDashboard = ({ user, onLogout }) => {
                   className="p-2 hover:bg-gray-100 rounded-lg transition-colors relative"
                 >
                   <Bell className="h-5 w-5 text-gray-600" />
-                  {bookingUnreadCount > 0 && (
+                  {bellCount > 0 && (
                     <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-red-500 rounded-full text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
-                      {bookingUnreadCount > 9 ? '9+' : bookingUnreadCount}
+                      {bellCount > 9 ? '9+' : bellCount}
                     </span>
                   )}
                 </button>
@@ -2584,15 +2570,24 @@ const AgentDashboard = ({ user, onLogout }) => {
                     <div className="p-4 border-b border-gray-200 flex items-center justify-between">
                       <h3 className="font-semibold text-gray-900">
                         Notifications
-                        {bookingUnreadCount > 0 && (
-                          <span className="ml-2 text-xs font-medium text-white bg-red-500 rounded-full px-1.5 py-0.5">{bookingUnreadCount}</span>
+                        {bellCount > 0 && (
+                          <span className="ml-2 text-xs font-medium text-white bg-red-500 rounded-full px-1.5 py-0.5">{bellCount}</span>
                         )}
                       </h3>
-                      {bookingUnreadCount > 0 && (
-                        <button onClick={markAllNotificationsRead} className="text-xs text-blue-600 hover:text-blue-700">Mark all as read</button>
+                      {bellCount > 0 && (
+                        <button onClick={() => { markAllNotificationsRead(); accountUpdates.markAllRead(); }} className="text-xs text-blue-600 hover:text-blue-700">Mark all as read</button>
                       )}
                     </div>
                     <div className="max-h-96 overflow-y-auto">
+                      {accountUpdates.items.length > 0 && (
+                        <div className="border-b border-gray-200">
+                          <p className="px-4 pt-3 pb-1 text-[11px] font-bold uppercase tracking-wide text-gray-400">Updates</p>
+                          <NotificationList
+                            items={accountUpdates.items.slice(0, 8)}
+                            onOpenItem={(n) => { if (String(n.type || '').startsWith('passport')) setActiveTab('clients'); setShowNotifications(false); }}
+                          />
+                        </div>
+                      )}
                       {bookingNotifications.length === 0 ? (
                         <div className="p-8 text-center">
                           <Bell className="h-8 w-8 text-gray-300 mx-auto mb-2" />

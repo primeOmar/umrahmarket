@@ -5,7 +5,7 @@ import {
   Download, RefreshCw, CheckCircle, XCircle, Loader, AlertTriangle,
   Eye, EyeOff, Lock, MapPin, BookOpen, ExternalLink,
   HelpCircle, Flag, MessagesSquare,ChartNoAxesCombined,
-  Mail, Send, CheckSquare, Square, Newspaper, CreditCard
+  Mail, Send, CheckSquare, Square, Newspaper, CreditCard, ShieldCheck
 } from 'lucide-react';
 import KshIcon from '../savings/KshIcon';
 import SavingsAdminTab from '../savings/SavingsAdminTab';
@@ -19,6 +19,7 @@ import ResourcesTab from './resources/ResourcesTab';
 import PublicChatTab, { usePublicChatUnread } from '../publicchat/PublicChatTab'
 import ComplaintsTab from '../complains/ComplaintsTab'
 import FaqsTab from '../faq/FaqsTab';
+import PassportsReviewTab, { usePassportReviewCount } from './superadmin/PassportsReviewTab';
 import AgentShopTraffic from '../visits/AgentShopTraffic'
 import BlogTab from '../agent/blog/BlogTab';
 import TasksTab from '../tasks/TasksTab';
@@ -729,6 +730,7 @@ const {
     [chats, viewedChatIds],
   );
   // Suspended packages the agent has updated: waiting for superadmin to accept.
+  const passportsToReviewCount = usePassportReviewCount();
   const packagesToReviewCount = useMemo(
     () => packages.filter((p) => p.suspended && p.agentUpdatedAt).length,
     [packages],
@@ -756,6 +758,7 @@ const navItems = [
   { id: 'chats',      label: 'Chats',        icon: MessageCircle,  count: newActiveChatsCount },
   { id: 'documents',  label: 'Documents',    icon: FileText,       count: newPendingDocumentsCount },
   { id: 'packages',   label: 'Packages',     icon: Package,        count: packagesToReviewCount },
+  { id: 'passports',  label: 'Passports',    icon: ShieldCheck,    count: passportsToReviewCount },
   { id: 'resources',  label: 'Resources',    icon: BookOpen },
   { id: 'faqs',       label: 'FAQs',         icon: HelpCircle },
   { id: 'blog',       label: 'Blog',         icon: Newspaper },
@@ -912,6 +915,7 @@ const navItems = [
           {activeTab === 'clients'   && <ClientsTab  clients={clients} searchQuery={searchQuery} onViewClient={id => markItemViewed('clients', id)} />}
           {activeTab === 'resources' && <ResourcesTab />}
              {activeTab === 'faqs'       && <FaqsTab />}
+             {activeTab === 'passports'  && <PassportsReviewTab />}
              {activeTab === 'blog'       && <BlogTab />}
                 {activeTab === 'visits'       && <AgentShopTraffic />}
                     {activeTab === 'complaints' && <ComplaintsTab />}

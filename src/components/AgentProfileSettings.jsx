@@ -140,7 +140,7 @@ const AgentProfileSettings = ({ logoUrl: logoUrlProp, onLogoUpdated } = {}) => {
       setBanner({ type: 'success', message: 'Profile updated — clients will see these changes on your agency page.' });
     } catch (err) {
       
-      setBanner({ type: 'error', message: err?.message || 'Failed to save changes. Please try again.' });
+      setBanner({ type: 'error', message: err?.response?.data?.message || err?.message || 'Failed to save changes. Please try again.' });
     } finally {
       setSaving(false);
     }
@@ -262,6 +262,9 @@ const AgentProfileSettings = ({ logoUrl: logoUrlProp, onLogoUpdated } = {}) => {
             placeholder="Tell clients who you are, what makes your agency trustworthy, and why they should book with you — years in business, past pilgrims served, what's included, your team's expertise…"
             className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
           />
+          <p className="mt-1 text-xs text-gray-500">
+            Don&apos;t add your website, phone, email, social media or payment numbers here. Pilgrims contact and book you through UmrahMarket, and profiles with contact details can&apos;t be saved.
+          </p>
         </div>
 
         {/* Specialties */}

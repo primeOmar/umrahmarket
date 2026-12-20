@@ -2,6 +2,20 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Send, Loader, Users, Briefcase, Phone, Bell, RefreshCw, CheckCircle, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
+import WhatsAppTemplatesPanel from './WhatsAppTemplatesPanel';
+
+// Labels/hints for the named variables of UmrahMarket's own templates.
+const VAR_HINTS = {
+  name: 'Use {name}: replaced with each person’s first name',
+  image_path: 'Image path after the media host, e.g. whatsapp/ramadan-2027.jpg (JPG/PNG under 5 MB)',
+  package_path: 'Package link after umrahmarket.net/, e.g. package/abc123',
+  offer_path: 'Page after umrahmarket.net/, e.g. umrah-packages-kenya',
+  article_path: 'Article after umrahmarket.net/, e.g. blog/packing-list',
+};
+const varLabel = (t, v) => {
+  const n = t?.variableNames?.[v];
+  return n ? `${n.replace(/_/g, ' ')} {{${v}}}` : `Variable {{${v}}}`;
+};
 
 const _base = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE || 'http://localhost:5000';
 const BASE_API = _base.endsWith('/api') ? _base : `${_base}/api`;
@@ -193,6 +207,8 @@ export default function WhatsAppTab() {
         <Stat icon={Phone} label="Recent broadcasts" value={history.length} />
       </div>
 
+      <WhatsAppTemplatesPanel waFetch={waFetch} />
+
       <section className="bg-white border border-gray-200 rounded-xl p-5 space-y-3">
         <div className="flex items-start gap-3">
           <Bell className="h-5 w-5 text-amber-500 mt-0.5" />
@@ -207,7 +223,7 @@ export default function WhatsAppTab() {
         {audienceInfo && !audienceInfo.reminderTemplateConfigured && (
           <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 flex gap-2">
             <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
-            Set <code>TWILIO_TEMPLATE_AGENT_PACKAGE_REMINDER_SID</code> on the server (see docs/TWILIO_WHATSAPP_TEMPLATES.md).
+            Set <code>TWILIO_TEMPLATE_AGENT_PACKAGE_REMINDER_SID</code> on the server (see docs/WHATSAPP_TEMPLATES.md).
           </p>
         )}
         <label className="flex items-center gap-2 text-sm text-gray-700">
@@ -279,12 +295,19 @@ export default function WhatsAppTab() {
               const sid = e.target.value;
               const t = templates.find((x) => x.sid === sid);
               setTemplateSid(sid);
-              setVars(t?.variables?.includes('1') ? { 1: '{name}' } : {});
+              const nameVar = t?.variableNames
+                ? Object.entries(t.variableNames).find(([, n]) => n === 'name')?.[0]
+                : (t?.variables?.includes('1') ? '1' : null);
+              setVars(nameVar ? { [nameVar]: '{name}' } : {});
             }}
             className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
           >
             <option value="">Select an approved template…</option>
-            {templates.map((t) => <option key={t.sid} value={t.sid}>{t.name}</option>)}
+            {templates.map((t) => (
+              <option key={t.sid} value={t.sid}>
+                {t.name}{t.hasImage ? ' · image card' : ''}{t.category === 'MARKETING' ? ' · marketing' : ''}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -292,12 +315,12 @@ export default function WhatsAppTab() {
           <div className="space-y-2">
             {template.variables.map((v) => (
               <div key={v}>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Variable {`{{${v}}}`}</label>
+                <label className="block text-xs font-medium text-gray-600 mb-1 capitalize">{varLabel(template, v)}</label>
                 <input
                   value={vars[v] || ''}
                   onChange={(e) => setVars((p) => ({ ...p, [v]: e.target.value }))}
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
-                  placeholder={v === '1' ? 'e.g. {name} — replaced with each person’s first name' : ''}
+                  placeholder={VAR_HINTS[template?.variableNames?.[v]] || (v === '1' && !template?.variableNames ? 'e.g. {name} — replaced with each person’s first name' : '')}
                 />
               </div>
             ))}
