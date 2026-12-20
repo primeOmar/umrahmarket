@@ -1,10 +1,16 @@
 // Superadmin → WhatsApp → Templates
 // Every WhatsApp template UmrahMarket sends (clients, agents, admins): what it
-// says, when it is sent, whether its Content SID is set on the server and
-// (on "Check approval") whether WhatsApp has approved it.
-// Data: GET /api/superadmin/whatsapp/catalog[?check=1]
+// says, when it is sent, and whether it is ready. Templates are created in
+// Twilio and submitted to WhatsApp from here; the backend saves each SID and
+// starts using it as soon as WhatsApp approves it (no Render change needed).
+// Data: GET  /api/superadmin/whatsapp/catalog[?check=1]
+//       POST /api/superadmin/whatsapp/catalog/setup-missing { audience? }
+//       POST /api/superadmin/whatsapp/catalog/:key/(create|submit|check|recreate)
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Image as ImageIcon, Loader, MessageSquareText, RefreshCw, ShieldCheck } from 'lucide-react';
+import toast from 'react-hot-toast';
+import {
+  AlertTriangle, ChevronDown, Image as ImageIcon, Loader, MessageSquareText, Plus, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles,
+} from 'lucide-react';
 
 const AUDIENCE_TABS = [
   ['all', 'All'],
@@ -13,34 +19,69 @@ const AUDIENCE_TABS = [
   ['admin', 'Admins'],
 ];
 
-const approvalTone = (a, sidSet) => {
-  if (!sidSet) return ['bg-gray-100 text-gray-600', 'Not set up'];
-  if (!a) return ['bg-blue-50 text-blue-700', 'SID set'];
-  const s = String(a.status || '').toLowerCase();
-  if (s === 'approved') return ['bg-emerald-100 text-emerald-700', 'Approved'];
-  if (s === 'rejected') return ['bg-red-100 text-red-700', 'Rejected'];
-  if (s === 'pending' || s === 'received') return ['bg-amber-100 text-amber-800', 'In review'];
-  return ['bg-gray-100 text-gray-600', a.status || 'Unknown'];
+const lower = (s) => String(s || '').toLowerCase();
+
+/** Where a template stands, and what the admin can do next. */
+function stateOf(t) {
+  const d = t.dashboard;
+  const ds = lower(d?.status);
+  const a = lower(t.approval?.status);
+  if (t.sidSet) {
+    if (a === 'rejected') return { tone: 'bg-red-100 text-red-700', label: 'Rejected', actions: d ? ['check', 'recreate'] : [] };
+    if (a && a !== 'approved' && a !== 'error') return { tone: 'bg-amber-100 text-amber-800', label: a === 'pending' || a === 'received' ? 'In review' : t.approval.status, actions: [] };
+    return { tone: 'bg-emerald-100 text-emerald-700', label: t.source === 'env' ? 'Live (Render)' : 'Live', actions: [] };
+  }
+  if (!d) return { tone: 'bg-gray-100 text-gray-600', label: 'Not set up', actions: ['create'] };
+  if (ds === 'pending' || ds === 'received') return { tone: 'bg-amber-100 text-amber-800', label: 'In review', actions: ['check'] };
+  if (ds === 'rejected') return { tone: 'bg-red-100 text-red-700', label: 'Rejected', actions: ['check', 'recreate'] };
+  if (ds === 'not submitted' || ds === 'unsubmitted' || !ds) return { tone: 'bg-blue-50 text-blue-700', label: 'Created, not submitted', actions: ['submit', 'recreate'] };
+  return { tone: 'bg-gray-100 text-gray-600', label: d.status, actions: ['check', 'recreate'] };
+}
+
+const ACTIONS = {
+  create: { label: 'Create & submit', busy: 'Creating…', icon: Plus, primary: true },
+  submit: { label: 'Submit to WhatsApp', busy: 'Submitting…', icon: Send, primary: true },
+  check: { label: 'Check status', busy: 'Checking…', icon: ShieldCheck },
+  recreate: { label: 'Re-create', busy: 'Re-creating…', icon: RotateCcw,
+    confirm: 'Replace this template with the current wording and submit it to WhatsApp again under a new name?' },
 };
 
-function Row({ t }) {
+const doneMessage = (action, t) => {
+  const s = lower(t?.status);
+  if (s === 'approved') return 'Approved: messages will now be sent with this template.';
+  if (s === 'pending' || s === 'received') return action === 'check' ? 'Still in WhatsApp review.' : 'Submitted. WhatsApp usually reviews within minutes to a day; it goes live automatically once approved.';
+  if (s === 'rejected') return `WhatsApp rejected it${t.reason ? `: ${t.reason}` : ''}`;
+  return 'Saved.';
+};
+
+function Row({ t, busy, onAction }) {
   const [open, setOpen] = useState(false);
-  const [cls, label] = approvalTone(t.approval, t.sidSet);
+  const st = stateOf(t);
+  const quick = st.actions[0] === 'create' && t.canCreate ? 'create' : null;
   return (
     <li className="border-b border-gray-100 last:border-0">
-      <button type="button" onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-gray-50 sm:px-4">
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-1.5">
-            <code className="break-all text-xs font-semibold text-gray-900 sm:text-sm">{t.key}</code>
-            {t.hasImage && <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700"><ImageIcon className="h-3 w-3" />image</span>}
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${t.category === 'MARKETING' ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>{t.category.toLowerCase()}</span>
+      <div className="flex w-full items-center gap-3 px-3 py-2.5 hover:bg-gray-50 sm:px-4">
+        <button type="button" onClick={() => setOpen((v) => !v)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-1.5">
+              <code className="break-all text-xs font-semibold text-gray-900 sm:text-sm">{t.key}</code>
+              {t.hasImage && <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700"><ImageIcon className="h-3 w-3" />image</span>}
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${t.category === 'MARKETING' ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>{t.category.toLowerCase()}</span>
+            </span>
+            <span className="mt-0.5 block text-xs text-gray-500">{t.description}</span>
           </span>
-          <span className="mt-0.5 block text-xs text-gray-500">{t.description}</span>
-        </span>
-        <span className={`flex-shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${cls}`}>{label}</span>
-        <ChevronDown className={`h-4 w-4 flex-shrink-0 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
+          <span className={`flex-shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
+        </button>
+        {quick && (
+          <button type="button" onClick={() => onAction(t, quick)} disabled={!!busy}
+            className="hidden flex-shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 sm:inline-flex">
+            {busy ? <Loader className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />} Create
+          </button>
+        )}
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-label="Details">
+          <ChevronDown className={`h-4 w-4 flex-shrink-0 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
       {open && (
         <div className="space-y-2 bg-gray-50/70 px-3 pb-3 pt-1 text-xs sm:px-4">
           <div className="rounded-xl border border-emerald-100 bg-[#e7fbe9] p-3 text-[13px] leading-relaxed text-gray-800">
@@ -54,9 +95,36 @@ function Row({ t }) {
             )}
           </div>
           <p><span className="text-gray-500">Variables:</span> {t.vars.map((v, i) => <code key={v} className="mr-1.5">{`{{${i + 1}}}`}={v}</code>)}</p>
-          <p className="break-words"><span className="text-gray-500">Server setting:</span> <code>{t.envVar}</code>{t.sid ? <> = <code>{t.sid}</code></> : ' (not set)'}</p>
+          <p className="break-words">
+            <span className="text-gray-500">Sending with:</span>{' '}
+            {t.sid ? <><code>{t.sid}</code> {t.source === 'env' ? <>(Render <code>{t.envVar}</code>)</> : '(set up here)'}</> : 'nothing yet: this message is skipped'}
+          </p>
+          {t.dashboard && t.dashboard.sid !== t.sid && (
+            <p className="break-words"><span className="text-gray-500">Set up here:</span> <code>{t.dashboard.sid}</code> ({t.dashboard.status}{t.dashboard.version > 1 ? `, version ${t.dashboard.version}` : ''})
+              {t.source === 'env' && ' (not used while Render has a value)'}
+            </p>
+          )}
           <p className="break-words"><span className="text-gray-500">Sent by:</span> {t.usedBy}</p>
-          {t.approval?.reason && <p className="text-red-600">WhatsApp: {t.approval.reason}</p>}
+          {(t.approval?.reason || t.dashboard?.reason) && <p className="text-red-600">WhatsApp: {t.approval?.reason || t.dashboard?.reason}</p>}
+          {st.actions.includes('create') && !t.canCreate && (
+            <p className="text-amber-700">{t.hasImage ? 'Image templates need WHATSAPP_MEDIA_BASE_URL and WHATSAPP_SAMPLE_IMAGE on the server first.' : 'Twilio is not configured on the server.'}</p>
+          )}
+          {st.actions.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {st.actions.map((a) => {
+                const A = ACTIONS[a];
+                const Icon = A.icon;
+                const disabled = !!busy || (a === 'create' && !t.canCreate);
+                return (
+                  <button key={a} type="button" disabled={disabled}
+                    onClick={() => { if (!A.confirm || window.confirm(A.confirm)) onAction(t, a); }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${A.primary ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}>
+                    {busy === a ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />} {busy === a ? A.busy : A.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </li>
@@ -67,6 +135,8 @@ export default function WhatsAppTemplatesPanel({ waFetch }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [settingUp, setSettingUp] = useState(false);
+  const [busy, setBusy] = useState({}); // key → action
   const [error, setError] = useState('');
   const [aud, setAud] = useState('all');
   const [open, setOpen] = useState(false);
@@ -81,9 +151,44 @@ export default function WhatsAppTemplatesPanel({ waFetch }) {
 
   useEffect(() => { load(false); }, [load]);
 
+  const post = useCallback((url, body) => waFetch(url, { method: 'POST', body: JSON.stringify(body || {}) }), [waFetch]);
+
+  const runAction = useCallback(async (t, action) => {
+    setBusy((b) => ({ ...b, [t.key]: action }));
+    try {
+      const r = await post(`/catalog/${encodeURIComponent(t.key)}/${action}`);
+      const msg = doneMessage(action, r.template);
+      if (lower(r.template?.status) === 'rejected') toast.error(`${t.key}: ${msg}`);
+      else toast.success(`${t.key}: ${msg}`);
+      await load(false);
+    } catch (e) {
+      toast.error(`${t.key}: ${e.message}`);
+    } finally {
+      setBusy((b) => { const n = { ...b }; delete n[t.key]; return n; });
+    }
+  }, [post, load]);
+
   const rows = useMemo(() => (data?.templates || []).filter((t) => aud === 'all' || t.audience === aud), [data, aud]);
-  const configured = data?.counts?.configured ?? 0;
-  const total = data?.counts?.total ?? 0;
+  const missingHere = rows.filter((t) => !t.sidSet && !t.dashboard).length;
+  const creatableHere = rows.filter((t) => !t.sidSet && !t.dashboard && t.canCreate).length;
+  const counts = data?.counts || {};
+  const setup = data?.setup;
+
+  const setUpMissing = async () => {
+    const scope = aud === 'all' ? 'all audiences' : AUDIENCE_TABS.find(([id]) => id === aud)[1].toLowerCase();
+    if (!window.confirm(`Create ${creatableHere} template${creatableHere === 1 ? '' : 's'} (${scope}) in Twilio and submit them to WhatsApp for approval?`)) return;
+    setSettingUp(true);
+    try {
+      const r = await post('/catalog/setup-missing', aud === 'all' ? {} : { audience: aud });
+      const parts = [`${r.created} created`, r.linked && `${r.linked} linked`, r.failed && `${r.failed} failed`].filter(Boolean).join(', ');
+      const say = r.failed ? toast.error : toast.success;
+      say(`Templates: ${parts}. Each goes live as soon as WhatsApp approves it.`, { duration: 7000 });
+      for (const f of (r.results || []).filter((x) => x.result === 'failed')) toast.error(`${f.key}: ${f.reason}`, { duration: 9000 });
+      await load(false);
+    } catch (e) {
+      toast.error(e.message);
+    } finally { setSettingUp(false); }
+  };
 
   return (
     <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
@@ -92,7 +197,9 @@ export default function WhatsAppTemplatesPanel({ waFetch }) {
         <span className="min-w-0 flex-1">
           <span className="block font-semibold text-gray-900">Message templates</span>
           <span className="block text-sm text-gray-500">
-            {data ? `${configured} of ${total} set up on the server.` : 'Loading…'} Automatic messages for clients, agents and admins, and image cards for promotions.
+            {data
+              ? `${counts.configured} of ${counts.total} live${counts.inReview ? `, ${counts.inReview} in WhatsApp review` : ''}${counts.missing ? `, ${counts.missing} not set up` : ''}.`
+              : 'Loading…'} Automatic messages for clients, agents and admins, and image cards for promotions.
           </span>
         </span>
         <ChevronDown className={`mt-1 h-4 w-4 flex-shrink-0 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -115,16 +222,35 @@ export default function WhatsAppTemplatesPanel({ waFetch }) {
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
               </button>
               <button type="button" onClick={() => load(true)} disabled={checking}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
                 {checking ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />} Check approval
               </button>
+              {missingHere > 0 && (
+                <button type="button" onClick={setUpMissing} disabled={settingUp || !creatableHere}
+                  title={!creatableHere ? 'Nothing here can be created yet (see the notes below)' : undefined}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                  {settingUp ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                  {settingUp ? 'Setting up…' : `Set up ${creatableHere} missing`}
+                </button>
+              )}
             </div>
           </div>
           {error && <p className="mx-4 mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 sm:mx-5">{error}{/404/.test(error) ? ' (deploy the latest backend)' : ''}</p>}
+          {setup && !setup.twilioReady && (
+            <p className="mx-4 mb-3 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 sm:mx-5">
+              <AlertTriangle className="h-4 w-4 flex-shrink-0" /> Twilio is not configured on the server (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN), so templates can't be created yet.
+            </p>
+          )}
+          {setup?.twilioReady && !setup.mediaReady && rows.some((t) => t.hasImage && !t.sidSet && !t.dashboard) && (
+            <p className="mx-4 mb-3 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 sm:mx-5">
+              <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+              <span>Image templates need two settings on Render first: <code>WHATSAPP_MEDIA_BASE_URL</code> (your public R2 URL) and <code>WHATSAPP_SAMPLE_IMAGE</code> (a sample JPG/PNG under it, e.g. <code>whatsapp/sample.jpg</code>). The other templates can be created now.</span>
+            </p>
+          )}
           <p className="px-4 pb-2 text-xs text-gray-500 sm:px-5">
-            To set up: run <code>npm run whatsapp:templates -- --create --submit</code> in the backend, wait for WhatsApp approval, then add each printed <code>WHATSAPP_TEMPLATE_…</code> line to Render. A template that is not set up is simply skipped.
+            Press <b>Create</b> (or <b>Set up missing</b>) to create a template in Twilio and submit it to WhatsApp. It goes live by itself once WhatsApp approves it, usually within a day, with no Render change. A template that is not live is simply skipped. A value set on Render always takes priority.
           </p>
-          <ul>{rows.map((t) => <Row key={t.key} t={t} />)}</ul>
+          <ul>{rows.map((t) => <Row key={t.key} t={t} busy={busy[t.key]} onAction={runAction} />)}</ul>
         </div>
       )}
     </section>
