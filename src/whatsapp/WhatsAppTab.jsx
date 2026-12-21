@@ -14,7 +14,12 @@ const VAR_HINTS = {
   package_path: 'Package link after umrahmarket.net/, e.g. package/abc123',
   offer_path: 'Page after umrahmarket.net/, e.g. umrah-packages-kenya',
   article_path: 'Article after umrahmarket.net/, e.g. blog/packing-list',
+  reopen_date: 'e.g. "on 15 June" (a reminder before) or "today" (on the day)',
+  last_date: 'Last day before the Hajj pause, e.g. 20 April',
+  season: 'e.g. Ramadan 2027, December holiday, Umrah 1448',
 };
+// Sensible starting values when a template is picked (editable).
+const VAR_DEFAULTS = { name: '{name}', offer_path: 'umrah-packages-kenya', reopen_date: 'today' };
 const varLabel = (t, v) => {
   const n = t?.variableNames?.[v];
   return n ? `${n.replace(/_/g, ' ')} {{${v}}}` : `Variable {{${v}}}`;
@@ -437,7 +442,12 @@ export default function WhatsAppTab() {
               const nameVar = t?.variableNames
                 ? Object.entries(t.variableNames).find(([, n]) => n === 'name')?.[0]
                 : (t?.variables?.includes('1') ? '1' : null);
-              setVars(nameVar ? { [nameVar]: '{name}' } : {});
+              setVars(t?.variableNames
+                ? Object.fromEntries(Object.entries(t.variableNames).filter(([, n]) => VAR_DEFAULTS[n]).map(([k, n]) => [k, VAR_DEFAULTS[n]]))
+                : (nameVar ? { [nameVar]: '{name}' } : {}));
+              // Our templates know who they're for: start from that audience.
+              if (!editingId && t?.audience === 'agent' && audience !== 'selected_agents') setAudience('all_agents');
+              if (!editingId && t?.audience === 'client') setAudience('clients');
             }}
             className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
           >

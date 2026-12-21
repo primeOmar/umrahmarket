@@ -271,7 +271,15 @@ const PackagesTab = ({ onCreatePackage, onEditPackage, onDuplicatePackage, refre
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [previewTarget, setPreviewTarget] = useState(null);
-  const [showBatch, setShowBatch] = useState(false);
+  // ?batch=1 (link in WhatsApp messages to agents) opens batch upload straight away.
+  const [showBatch, setShowBatch] = useState(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('batch') === '1',
+  );
+  const closeBatch = () => {
+    setShowBatch(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('batch')) { url.searchParams.delete('batch'); window.history.replaceState(null, '', url); }
+  };
 
   // ── Fetch agent's packages ──────────────────────────────────────────────────
   const fetchPackages = useCallback(async () => {
@@ -533,7 +541,7 @@ const PackagesTab = ({ onCreatePackage, onEditPackage, onDuplicatePackage, refre
       )}
 
       {showBatch && (
-        <BatchPackageModal onClose={() => setShowBatch(false)} onDone={fetchPackages} />
+        <BatchPackageModal onClose={closeBatch} onDone={fetchPackages} />
       )}
 
       {/* Delete modal */}
