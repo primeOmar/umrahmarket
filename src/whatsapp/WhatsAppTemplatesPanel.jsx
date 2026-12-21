@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
-  AlertTriangle, ChevronDown, Image as ImageIcon, Loader, MessageSquareText, Plus, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles,
+  AlertTriangle, ChevronDown, Image as ImageIcon, Loader, MessageSquareText, Plus, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles, Upload,
 } from 'lucide-react';
 
 const AUDIENCE_TABS = [
@@ -107,7 +107,7 @@ function Row({ t, busy, onAction }) {
           <p className="break-words"><span className="text-gray-500">Sent by:</span> {t.usedBy}</p>
           {(t.approval?.reason || t.dashboard?.reason) && <p className="text-red-600">WhatsApp: {t.approval?.reason || t.dashboard?.reason}</p>}
           {st.actions.includes('create') && !t.canCreate && (
-            <p className="text-amber-700">{t.hasImage ? 'Image templates need WHATSAPP_MEDIA_BASE_URL and WHATSAPP_SAMPLE_IMAGE on the server first.' : 'Twilio is not configured on the server.'}</p>
+            <p className="text-amber-700">{t.hasImage ? 'Upload a sample image first (yellow box above).' : 'Twilio is not configured on the server.'}</p>
           )}
           {st.actions.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-1">
@@ -131,7 +131,8 @@ function Row({ t, busy, onAction }) {
   );
 }
 
-export default function WhatsAppTemplatesPanel({ waFetch }) {
+export default function WhatsAppTemplatesPanel({ waFetch, uploadImage }) {
+  const [uploadingSample, setUploadingSample] = useState(false);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -167,6 +168,18 @@ export default function WhatsAppTemplatesPanel({ waFetch }) {
       setBusy((b) => { const n = { ...b }; delete n[t.key]; return n; });
     }
   }, [post, load]);
+
+  const uploadSample = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !uploadImage) return;
+    setUploadingSample(true);
+    try {
+      await uploadImage(file, { sample: true });
+      toast.success('Sample image saved. Image templates can be created now.');
+      await load(false);
+    } catch (err) { toast.error(err.message); } finally { setUploadingSample(false); }
+  };
 
   const rows = useMemo(() => (data?.templates || []).filter((t) => aud === 'all' || t.audience === aud), [data, aud]);
   const missingHere = rows.filter((t) => !t.sidSet && !t.dashboard).length;
@@ -242,10 +255,23 @@ export default function WhatsAppTemplatesPanel({ waFetch }) {
             </p>
           )}
           {setup?.twilioReady && !setup.mediaReady && rows.some((t) => t.hasImage && !t.sidSet && !t.dashboard) && (
-            <p className="mx-4 mb-3 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 sm:mx-5">
+            <div className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 sm:mx-5">
               <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-              <span>Image templates need two settings on Render first: <code>WHATSAPP_MEDIA_BASE_URL</code> (your public R2 URL) and <code>WHATSAPP_SAMPLE_IMAGE</code> (a sample JPG/PNG under it, e.g. <code>whatsapp/sample.jpg</code>). The other templates can be created now.</span>
-            </p>
+              {setup.media ? (
+                <>
+                  <span className="min-w-0 flex-1">
+                    Image templates need a <b>sample picture</b> for WhatsApp&apos;s reviewers (any nice promo image). It is only used for approval;
+                    every message you send can use its own picture.
+                  </span>
+                  <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700 ${uploadingSample ? 'pointer-events-none opacity-50' : ''}`}>
+                    {uploadingSample ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Upload sample image
+                    <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={uploadSample} disabled={uploadingSample} />
+                  </label>
+                </>
+              ) : (
+                <span>Image templates need <code>CLOUDFLARE_R2_PUBLIC_URL</code> (your public R2 address) on Render first. The other templates can be created now.</span>
+              )}
+            </div>
           )}
           <p className="px-4 pb-2 text-xs text-gray-500 sm:px-5">
             Press <b>Create</b> (or <b>Set up missing</b>) to create a template in Twilio and submit it to WhatsApp. It goes live by itself once WhatsApp approves it, usually within a day, with no Render change. A template that is not live is simply skipped. A value set on Render always takes priority.

@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Send, Loader, Users, Briefcase, Phone, Bell, RefreshCw, CheckCircle, AlertTriangle } from 'lucide-react';
+import {
+  Send, Loader, Users, Briefcase, Phone, Bell, RefreshCw, CheckCircle, AlertTriangle, Upload, Image as ImageIcon,
+  Repeat, Pause, Play, Pencil, Trash2, X,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import WhatsAppTemplatesPanel from './WhatsAppTemplatesPanel';
@@ -31,6 +34,62 @@ const waFetch = async (url, options = {}) => {
   return data;
 };
 const post = (url, body) => waFetch(url, { method: 'POST', body: JSON.stringify(body || {}) });
+const patchReq = (url, body) => waFetch(url, { method: 'PATCH', body: JSON.stringify(body || {}) });
+
+/** Upload a picture for an image-card template. Returns { path, url }. sample: also use it for WhatsApp's review. */
+async function uploadWhatsAppImage(file, { sample = false } = {}) {
+  const token = localStorage.getItem('superadmin_token');
+  const fd = new FormData();
+  fd.append('image', file);
+  const res = await fetch(`${BASE_API}/superadmin/whatsapp/media${sample ? '?sample=1' : ''}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+  return data;
+}
+
+const AUDIENCE_LABELS = {
+  numbers_only: 'Phone numbers', all_agents: 'All agents', selected_agents: 'Selected agents', clients: 'All clients',
+};
+const INTERVALS = [[1, 'Every day'], [2, 'Every 2 days'], [3, 'Every 3 days'], [7, 'Every week'], [14, 'Every 2 weeks'], [30, 'Every 30 days']];
+const hourLabel = (h) => `${String(h).padStart(2, '0')}:00`;
+const everyLabel = (d) => INTERVALS.find(([n]) => n === d)?.[1] || `Every ${d} days`;
+
+/** Picture for a template's image variable: upload → path; shows a preview. */
+function ImageField({ path, mediaBase, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const [localUrl, setLocalUrl] = useState(null);
+  const url = localUrl || (path && mediaBase ? `${mediaBase}/${path}` : null);
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      const r = await uploadWhatsAppImage(file);
+      setLocalUrl(r.url);
+      onChange(r.path);
+      toast.success('Image uploaded');
+    } catch (err) { toast.error(err.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="flex items-start gap-3">
+      {url
+        ? <img src={url} alt="" className="h-24 w-40 flex-shrink-0 rounded-lg border border-gray-200 object-cover" />
+        : <div className="flex h-24 w-40 flex-shrink-0 items-center justify-center rounded-lg border border-dashed border-gray-300 text-gray-400"><ImageIcon className="h-6 w-6" /></div>}
+      <div className="min-w-0 flex-1 space-y-1">
+        <label className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+          {busy ? <Loader className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          {busy ? 'Uploading…' : path ? 'Change image' : 'Upload image'}
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={pick} disabled={busy} />
+        </label>
+        <p className="text-xs text-gray-500">JPG, PNG or WebP. It is resized and compressed for WhatsApp automatically (landscape 1200×628 looks best).</p>
+        {path && <p className="break-all text-xs text-gray-400"><code>{path}</code></p>}
+      </div>
+    </div>
+  );
+}
 
 // Mirrors the backend parser closely enough to give a live count; the server is the source of truth.
 const previewNumbers = (text) => {
@@ -80,11 +139,23 @@ export default function WhatsAppTab() {
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState(null);
 
+  // Repeating campaign options (and which campaign is being edited, if any).
+  const [campaigns, setCampaigns] = useState([]);
+  const [repeat, setRepeat] = useState(false);
+  const [campName, setCampName] = useState('');
+  const [intervalDays, setIntervalDays] = useState(7);
+  const [sendHour, setSendHour] = useState(10);
+  const [endsAt, setEndsAt] = useState('');
+  const [sendNow, setSendNow] = useState(true);
+  const [editingId, setEditingId] = useState(null);
+  const [campBusy, setCampBusy] = useState({}); // id → action
+
   const load = useCallback(async () => {
     setLoading(true);
-    const [a, t, ag, h, c] = await Promise.allSettled([
-      waFetch('/audience'), waFetch('/templates'), waFetch('/agents'), waFetch('/broadcasts'), waFetch('/config?verify=1'),
+    const [a, t, ag, h, c, cp] = await Promise.allSettled([
+      waFetch('/audience'), waFetch('/templates'), waFetch('/agents'), waFetch('/broadcasts'), waFetch('/config?verify=1'), waFetch('/campaigns'),
     ]);
+    if (cp.status === 'fulfilled') setCampaigns(cp.value.campaigns || []);
     if (c.status === 'fulfilled') setConfig(c.value);
     else setConfig({ ready: false, problems: [`Could not reach ${BASE_API}: ${c.reason?.message || 'network error'}`] });
     if (a.status === 'fulfilled') setAudienceInfo(a.value);
@@ -141,10 +212,67 @@ export default function WhatsAppTab() {
   };
 
   const configBlocked = config && !config.ready;
+  const asCampaign = repeat || !!editingId;
   const canSend = !configBlocked && templateSid && consent && !sending && totalEstimate > 0 &&
-    (!template || template.variables.every((v) => (vars[v] || '').trim()));
+    (!template || template.variables.every((v) => (vars[v] || '').trim())) &&
+    (!asCampaign || campName.trim());
+  const imageVar = template?.variableNames ? Object.entries(template.variableNames).find(([, n]) => n === 'image_path')?.[0] : null;
+
+  const resetForm = () => {
+    setEditingId(null); setRepeat(false); setCampName(''); setIntervalDays(7); setSendHour(10); setEndsAt(''); setSendNow(true);
+    setTemplateSid(''); setVars({}); setNumbers(''); setAgentIds([]); setAudience('numbers_only'); setConsent(false);
+  };
+
+  const campaignBody = () => ({
+    name: campName.trim(), templateSid, templateName: template?.name, variables: vars,
+    audience, agentIds, extraNumbers: numbers, intervalDays, sendHour, endsAt: endsAt || null,
+  });
+
+  const saveCampaign = async () => {
+    if (!editingId && !window.confirm(`Start "${campName.trim()}": send "${template?.name}" to about ${totalEstimate} recipient(s) ${everyLabel(intervalDays).toLowerCase()} at ${hourLabel(sendHour)}${sendNow ? ', starting now' : ''}?`)) return;
+    setSending(true); setResult(null);
+    try {
+      if (editingId) {
+        await patchReq(`/campaigns/${editingId}`, campaignBody());
+        toast.success('Campaign updated. The next send uses the new content.');
+      } else {
+        const r = await post('/campaigns', { ...campaignBody(), sendNow });
+        const f = r.firstRound;
+        if (f && !f.ok) toast.error(`Campaign saved, but the first send failed: ${f.error || 'nothing sent'}`);
+        else toast.success(f ? `Campaign started: sent to ${f.sent}. Next send ${format(new Date(r.campaign.next_run_at ?? Date.now()), 'dd MMM HH:mm')}` : 'Campaign scheduled');
+      }
+      resetForm();
+      load();
+    } catch (e) { toast.error(e.message); } finally { setSending(false); }
+  };
+
+  const editCampaign = (c) => {
+    setEditingId(c.id); setRepeat(true); setCampName(c.name); setIntervalDays(c.interval_days); setSendHour(c.send_hour);
+    setEndsAt(c.ends_at ? c.ends_at.slice(0, 10) : ''); setTemplateSid(c.template_sid); setVars(c.variables || {});
+    setAudience(c.audience); setAgentIds(c.agent_ids || []); setNumbers(c.extra_numbers || ''); setConsent(true); setResult(null);
+    document.getElementById('wa-compose')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const campaignAction = async (c, action) => {
+    if (action === 'run' && !window.confirm(`Send "${c.name}" now? The schedule restarts from today.`)) return;
+    if (action === 'delete' && !window.confirm(`Delete "${c.name}"? Past sends stay in Recent broadcasts.`)) return;
+    setCampBusy((b) => ({ ...b, [c.id]: action }));
+    try {
+      if (action === 'delete') await waFetch(`/campaigns/${c.id}`, { method: 'DELETE' });
+      else {
+        const r = await post(`/campaigns/${c.id}/${action}`);
+        if (action === 'run') {
+          if (r.result?.ok) toast.success(`Sent to ${r.result.sent}${r.result.optedOut ? ` (${r.result.optedOut} opted out, skipped)` : ''}`);
+          else toast.error(r.result?.error || 'Nothing was sent');
+        }
+      }
+      if (editingId === c.id && action === 'delete') resetForm();
+      load();
+    } catch (e) { toast.error(e.message); } finally { setCampBusy((b) => { const n = { ...b }; delete n[c.id]; return n; }); }
+  };
 
   const sendBroadcast = async () => {
+    if (asCampaign) return saveCampaign();
     if (!window.confirm(`Send "${template?.name}" to about ${totalEstimate} recipient(s)? This cannot be undone.`)) return;
     setSending(true); setResult(null);
     try {
@@ -207,7 +335,7 @@ export default function WhatsAppTab() {
         <Stat icon={Phone} label="Recent broadcasts" value={history.length} />
       </div>
 
-      <WhatsAppTemplatesPanel waFetch={waFetch} />
+      <WhatsAppTemplatesPanel waFetch={waFetch} uploadImage={uploadWhatsAppImage} />
 
       <section className="bg-white border border-gray-200 rounded-xl p-5 space-y-3">
         <div className="flex items-start gap-3">
@@ -223,7 +351,11 @@ export default function WhatsAppTab() {
         {audienceInfo && !audienceInfo.reminderTemplateConfigured && (
           <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 flex gap-2">
             <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
-            Set <code>TWILIO_TEMPLATE_AGENT_PACKAGE_REMINDER_SID</code> on the server (see docs/WHATSAPP_TEMPLATES.md).
+            <span>
+              The <code>agent_package_reminder</code> template isn&apos;t live yet. Open <b>Message templates</b> above,
+              choose <b>Agents</b> and press <b>Create</b> on its row. It turns on by itself once WhatsApp approves it
+              (marketing templates can take up to 24 hours).
+            </span>
           </p>
         )}
         <label className="flex items-center gap-2 text-sm text-gray-700">
@@ -239,8 +371,15 @@ export default function WhatsAppTab() {
         </button>
       </section>
 
-      <section className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
-        <h3 className="font-semibold text-gray-900">Send a message</h3>
+      <section id="wa-compose" className={`bg-white border rounded-xl p-5 space-y-4 scroll-mt-4 ${editingId ? 'border-blue-300 ring-2 ring-blue-100' : 'border-gray-200'}`}>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="font-semibold text-gray-900">{editingId ? `Edit campaign: ${campName}` : 'Send a message'}</h3>
+          {editingId && (
+            <button type="button" onClick={resetForm} className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800">
+              <X className="h-4 w-4" /> Cancel editing
+            </button>
+          )}
+        </div>
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Recipients</label>
@@ -315,13 +454,17 @@ export default function WhatsAppTab() {
           <div className="space-y-2">
             {template.variables.map((v) => (
               <div key={v}>
-                <label className="block text-xs font-medium text-gray-600 mb-1 capitalize">{varLabel(template, v)}</label>
+                <label className="block text-xs font-medium text-gray-600 mb-1 capitalize">{v === imageVar ? `Image {{${v}}}` : varLabel(template, v)}</label>
+                {v === imageVar ? (
+                  <ImageField path={vars[v] || ''} mediaBase={config?.mediaBase} onChange={(p) => setVars((prev) => ({ ...prev, [v]: p }))} />
+                ) : (
                 <input
                   value={vars[v] || ''}
                   onChange={(e) => setVars((p) => ({ ...p, [v]: e.target.value }))}
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
                   placeholder={VAR_HINTS[template?.variableNames?.[v]] || (v === '1' && !template?.variableNames ? 'e.g. {name} — replaced with each person’s first name' : '')}
                 />
+                )}
               </div>
             ))}
             <p className="text-xs text-gray-500">Use <code>{'{name}'}</code> to personalise (falls back to “there” for numbers outside the system). Line breaks are not allowed.</p>
@@ -329,8 +472,62 @@ export default function WhatsAppTab() {
         )}
 
         {template && (
-          <div className="bg-emerald-50 border border-emerald-100 rounded-lg p-3 text-sm text-gray-800 whitespace-pre-wrap">{preview}</div>
+          <div className="max-w-md bg-emerald-50 border border-emerald-100 rounded-lg p-3 text-sm text-gray-800 whitespace-pre-wrap">
+            {imageVar && vars[imageVar] && config?.mediaBase && (
+              <img src={`${config.mediaBase}/${vars[imageVar]}`} alt="" className="mb-2 w-full rounded-md object-cover" />
+            )}
+            {imageVar ? preview.replace(vars[imageVar] || `{{${imageVar}}}`, '').trim() : preview}
+          </div>
         )}
+
+        <div className={`rounded-lg border p-3 space-y-3 ${asCampaign ? 'border-blue-200 bg-blue-50/40' : 'border-gray-200'}`}>
+          {!editingId && (
+            <label className="flex items-start gap-2 text-sm font-medium text-gray-800">
+              <input type="checkbox" className="mt-1" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
+              <span>
+                <span className="inline-flex items-center gap-1"><Repeat className="h-4 w-4 text-blue-600" /> Repeat automatically</span>
+                <span className="block text-xs font-normal text-gray-500">The server re-sends this on a schedule until you pause it. Change the image or text any time; the next send uses the new version.</span>
+              </span>
+            </label>
+          )}
+          {asCampaign && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-gray-600 mb-1">Campaign name</label>
+                <input value={campName} onChange={(e) => setCampName(e.target.value)} maxLength={120} placeholder="e.g. Ramadan offers"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">How often</label>
+                <select value={intervalDays} onChange={(e) => setIntervalDays(Number(e.target.value))} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                  {INTERVALS.map(([n, l]) => <option key={n} value={n}>{l}</option>)}
+                  {!INTERVALS.some(([n]) => n === intervalDays) && <option value={intervalDays}>{everyLabel(intervalDays)}</option>}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Time (Nairobi)</label>
+                <select value={sendHour} onChange={(e) => setSendHour(Number(e.target.value))} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                  {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Stop after (optional)</label>
+                <input type="date" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              {!editingId && (
+                <label className="flex items-center gap-2 text-sm text-gray-700 sm:pt-5">
+                  <input type="checkbox" checked={sendNow} onChange={(e) => setSendNow(e.target.checked)} />
+                  Send the first one now
+                </label>
+              )}
+              {intervalDays < 7 && template?.category === 'MARKETING' && (
+                <p className="sm:col-span-2 text-xs text-amber-700">
+                  More than one promotion a week can annoy people and lower your WhatsApp number&apos;s quality rating. Weekly or less is safer.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
 
         <label className="flex items-start gap-2 text-sm text-gray-700">
           <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
@@ -342,14 +539,17 @@ export default function WhatsAppTab() {
           disabled={!canSend}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
         >
-          {sending ? <Loader className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          Send to ~{totalEstimate} recipient{totalEstimate === 1 ? '' : 's'}
+          {sending ? <Loader className="h-4 w-4 animate-spin" /> : asCampaign ? <Repeat className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+          {editingId ? 'Save changes'
+            : repeat ? `Start campaign (~${totalEstimate} recipient${totalEstimate === 1 ? '' : 's'})`
+              : `Send to ~${totalEstimate} recipient${totalEstimate === 1 ? '' : 's'}`}
         </button>
         {!canSend && templateSid && !sending && (
           <p className="text-xs text-amber-600">
-            {!template?.variables.every((v) => (vars[v] || '').trim()) ? 'Fill in every template variable above.'
+            {!template?.variables.every((v) => (vars[v] || '').trim()) ? (imageVar && !vars[imageVar] ? 'Upload an image and fill in every template variable above.' : 'Fill in every template variable above.')
               : !consent ? 'Tick the consent box.'
-                : totalEstimate === 0 ? 'Select at least one recipient.' : ''}
+                : totalEstimate === 0 ? 'Select at least one recipient.'
+                  : asCampaign && !campName.trim() ? 'Give the campaign a name.' : ''}
           </p>
         )}
 
@@ -373,6 +573,65 @@ export default function WhatsAppTab() {
             )}
             {result.invalidNumbers?.length > 0 && <p className="text-amber-700">Skipped invalid: {result.invalidNumbers.join(', ')}</p>}
           </div>
+        )}
+      </section>
+
+      <section className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+        <div className="p-4 border-b">
+          <h3 className="font-semibold text-gray-900 flex items-center gap-2"><Repeat className="h-4 w-4 text-blue-600" /> Repeating campaigns</h3>
+          <p className="text-xs text-gray-500 mt-0.5">Sent automatically on schedule. People who replied STOP are always skipped. To change the picture or text, press Edit.</p>
+        </div>
+        {campaigns.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-gray-400">No campaigns yet. Tick &quot;Repeat automatically&quot; when sending a message.</p>
+        ) : (
+          <ul className="divide-y">
+            {campaigns.map((c) => {
+              const t = templates.find((x) => x.sid === c.template_sid);
+              const imgVar = t?.variableNames ? Object.entries(t.variableNames).find(([, n]) => n === 'image_path')?.[0] : null;
+              const img = imgVar && c.variables?.[imgVar] && config?.mediaBase ? `${config.mediaBase}/${c.variables[imgVar]}` : null;
+              const last = c.last_result;
+              const busy = campBusy[c.id];
+              return (
+                <li key={c.id} className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-center ${editingId === c.id ? 'bg-blue-50/60' : ''}`}>
+                  {img
+                    ? <img src={img} alt="" className="h-14 w-24 flex-shrink-0 rounded-md border border-gray-200 object-cover" />
+                    : <div className="hidden h-14 w-24 flex-shrink-0 items-center justify-center rounded-md bg-gray-50 text-gray-300 sm:flex"><ImageIcon className="h-5 w-5" /></div>}
+                  <div className="min-w-0 flex-1 text-sm">
+                    <p className="flex flex-wrap items-center gap-2 font-medium text-gray-900">
+                      {c.name}
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${c.active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>{c.active ? 'Active' : 'Paused'}</span>
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      {c.template_name || 'template'} · {AUDIENCE_LABELS[c.audience] || c.audience} · {everyLabel(c.interval_days).toLowerCase()} at {hourLabel(c.send_hour)}
+                      {c.ends_at && <> · until {format(new Date(c.ends_at), 'dd MMM yyyy')}</>}
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      {c.active && c.next_run_at ? <>Next: <b>{format(new Date(c.next_run_at), 'EEE dd MMM, HH:mm')}</b></> : 'Not scheduled'}
+                      {last && (
+                        <span className={last.ok ? 'text-gray-500' : 'text-red-600'}>
+                          {' · '}Last ({format(new Date(last.at), 'dd MMM HH:mm')}): {last.ok ? `sent ${last.sent}${last.failed ? `, ${last.failed} failed` : ''}${last.optedOut ? `, ${last.optedOut} opted out` : ''}` : last.error || 'nothing sent'}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      ['edit', 'Edit', Pencil],
+                      ['run', 'Send now', Send],
+                      c.active ? ['pause', 'Pause', Pause] : ['resume', 'Resume', Play],
+                      ['delete', '', Trash2],
+                    ].map(([a, label, Icon]) => (
+                      <button key={a} type="button" disabled={!!busy || (a === 'run' && configBlocked)} title={a === 'delete' ? 'Delete' : undefined}
+                        onClick={() => (a === 'edit' ? editCampaign(c) : campaignAction(c, a))}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${a === 'delete' ? 'border-red-200 text-red-600 hover:bg-red-50' : 'border-gray-200 text-gray-700 hover:bg-gray-50'}`}>
+                        {busy === a ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />}{label}
+                      </button>
+                    ))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </section>
 
