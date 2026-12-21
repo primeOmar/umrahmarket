@@ -67,6 +67,7 @@ function Row({ t, busy, onAction }) {
               <code className="break-all text-xs font-semibold text-gray-900 sm:text-sm">{t.key}</code>
               {t.hasImage && <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700"><ImageIcon className="h-3 w-3" />image</span>}
               <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${t.category === 'MARKETING' ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>{t.category.toLowerCase()}</span>
+              {t.custom && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${t.active ? 'bg-violet-50 text-violet-700' : 'bg-gray-100 text-gray-500'}`}>{t.trigger ? 'automatic' : 'manual'} · builder{t.active ? '' : ' · paused'}</span>}
             </span>
             <span className="mt-0.5 block text-xs text-gray-500">{t.description}</span>
           </span>
@@ -131,7 +132,7 @@ function Row({ t, busy, onAction }) {
   );
 }
 
-export default function WhatsAppTemplatesPanel({ waFetch, uploadImage }) {
+export default function WhatsAppTemplatesPanel({ waFetch, uploadImage, refreshKey = 0 }) {
   const [uploadingSample, setUploadingSample] = useState(false);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -150,7 +151,7 @@ export default function WhatsAppTemplatesPanel({ waFetch, uploadImage }) {
     finally { setLoading(false); setChecking(false); }
   }, [waFetch]);
 
-  useEffect(() => { load(false); }, [load]);
+  useEffect(() => { load(false); }, [load, refreshKey]);
 
   const post = useCallback((url, body) => waFetch(url, { method: 'POST', body: JSON.stringify(body || {}) }), [waFetch]);
 

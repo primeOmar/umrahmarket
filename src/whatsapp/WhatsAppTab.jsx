@@ -6,6 +6,7 @@ import {
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import WhatsAppTemplatesPanel from './WhatsAppTemplatesPanel';
+import WhatsAppTemplateBuilder from './WhatsAppTemplateBuilder';
 
 // Labels/hints for the named variables of UmrahMarket's own templates.
 const VAR_HINTS = {
@@ -125,6 +126,7 @@ const Stat = ({ icon: Icon, label, value }) => (
 export default function WhatsAppTab() {
   const [audienceInfo, setAudienceInfo] = useState(null);
   const [templates, setTemplates] = useState([]);
+  const [catalogVersion, setCatalogVersion] = useState(0); // bumped when the builder saves
   const [agents, setAgents] = useState([]);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -340,7 +342,9 @@ export default function WhatsAppTab() {
         <Stat icon={Phone} label="Recent broadcasts" value={history.length} />
       </div>
 
-      <WhatsAppTemplatesPanel waFetch={waFetch} uploadImage={uploadWhatsAppImage} />
+      <WhatsAppTemplatesPanel waFetch={waFetch} uploadImage={uploadWhatsAppImage} refreshKey={catalogVersion} />
+
+      <WhatsAppTemplateBuilder waFetch={waFetch} onSaved={() => { setCatalogVersion((v) => v + 1); load(); }} />
 
       <section className="bg-white border border-gray-200 rounded-xl p-5 space-y-3">
         <div className="flex items-start gap-3">
