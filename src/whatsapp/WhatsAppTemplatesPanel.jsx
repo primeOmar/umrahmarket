@@ -34,7 +34,7 @@ function stateOf(t) {
   if (!d) return { tone: 'bg-gray-100 text-gray-600', label: 'Not set up', actions: ['create'] };
   if (ds === 'pending' || ds === 'received') return { tone: 'bg-amber-100 text-amber-800', label: 'In review', actions: ['check'] };
   if (ds === 'rejected') return { tone: 'bg-red-100 text-red-700', label: 'Rejected', actions: ['check', 'recreate'] };
-  if (ds === 'not submitted' || ds === 'unsubmitted' || !ds) return { tone: 'bg-blue-50 text-blue-700', label: 'Created, not submitted', actions: ['submit', 'recreate'] };
+  if (ds === 'not submitted' || ds === 'unsubmitted' || !ds) return { tone: 'bg-blue-50 text-blue-700', label: 'Created, not submitted', actions: ['submit', 'check', 'recreate'] };
   return { tone: 'bg-gray-100 text-gray-600', label: d.status, actions: ['check', 'recreate'] };
 }
 
