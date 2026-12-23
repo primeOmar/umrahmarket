@@ -258,3 +258,27 @@ input[type="range"]::-moz-range-track {
   .cs-twinkle, .cs-sweep { animation: none; display: none; }
   .cs-hover:hover { transform: none; }
 }
+
+/* "App coming soon" homepage poster (AppComingSoon.jsx) */
+@keyframes ac-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-14px) rotate(-1deg); } }
+@keyframes ac-chip { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes ac-spin { to { transform: rotate(360deg); } }
+@keyframes ac-pop { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes ac-progress { 0% { width: 12%; } 60%, 100% { width: 68%; } }
+@keyframes ac-moon { 0%, 100% { opacity: .85; filter: drop-shadow(0 0 6px rgba(253,230,138,.35)); } 50% { opacity: 1; filter: drop-shadow(0 0 18px rgba(253,230,138,.7)); } }
+.ac-phone { animation: ac-float 6s ease-in-out infinite; }
+.ac-chip { animation: ac-chip 5s ease-in-out infinite; }
+.ac-ring { animation: ac-spin 60s linear infinite; }
+.ac-pop { animation: ac-pop .6s ease-out both; }
+.ac-progress { animation: ac-progress 4s ease-in-out infinite alternate; }
+.ac-moon { animation: ac-moon 5s ease-in-out infinite; }
+.ac-gold {
+  background: linear-gradient(90deg, #fcd34d 0%, #fde68a 35%, #fff7d6 50%, #fde68a 65%, #f59e0b 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: cs-shine 6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-phone, .ac-chip, .ac-ring, .ac-pop, .ac-progress, .ac-moon, .ac-gold { animation: none; }
+  .ac-progress { width: 68%; }
+}

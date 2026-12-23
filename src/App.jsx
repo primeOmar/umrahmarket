@@ -35,6 +35,7 @@ import LipaMdogoPage from './savings/LipaMdogoPage';
 import LipaMdogoFab from './savings/LipaMdogoFab';
 import SavingsCallback from './savings/SavingsCallback';
 import PaymentPlanCallback from './paymentPlans/PaymentPlanCallback';
+import AppComingSoon from './components/AppComingSoon';
 
 // window.location.origin doesn't exist during SSR — guarded fallback to the
 // real production origin so the Home route's Seo/jsonLd props (evaluated
@@ -426,6 +427,7 @@ function App({
                     userStore.set(user);
                   }}
                 />
+                {initialPathname === '/' && <AppComingSoon />}
                 {initialPathname === '/' && (
                   <section className="border-t border-emerald-100/70 bg-white">
                     <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-7">
