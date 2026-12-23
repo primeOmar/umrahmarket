@@ -86,6 +86,12 @@ const Header = ({ currentUser, onLogout, onAuthSuccess }) => {
     if (currentUser) setShowAuthModal(false);
   }, [currentUser]);
 
+  // Sent here from a protected link while logged out (e.g. an agent's
+  // custom-request WhatsApp link): open the login straight away.
+  useEffect(() => {
+    if (!currentUser && location.state?.openLogin) setShowAuthModal(true);
+  }, [currentUser, location.state]);
+
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [location.pathname]);

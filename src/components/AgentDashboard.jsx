@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   LayoutGrid, Users, Calendar, Package, Settings,
   LogOut, Bell, Search, Menu, X, ChevronDown, Download, Upload,
@@ -1802,12 +1803,20 @@ const VerificationGateModal = ({ status, requestingReview, onRequestReview, onGo
 };
 
 // ==================== MAIN DASHBOARD COMPONENT ====================
+const DEEP_LINK_TABS = ['overview', 'clients', 'packages', 'analytics', 'documents', 'custom', 'messages', 'accounting', 'settings'];
 const AgentDashboard = ({ user, onLogout }) => {
   // ?tab=clients / ?tab=documents deep links (payment-plan emails and WhatsApp).
   const [activeTab, setActiveTab] = useState(() => {
     const t = new URLSearchParams(window.location.search).get('tab');
-    return ['overview', 'clients', 'packages', 'analytics', 'documents', 'custom', 'messages', 'accounting', 'settings'].includes(t) ? t : 'overview';
+    return DEEP_LINK_TABS.includes(t) ? t : 'overview';
   });
+  // Follow ?tab= when the URL changes while the dashboard is already open
+  // (e.g. login sends the agent on to a custom-request link).
+  const { search } = useLocation();
+  useEffect(() => {
+    const t = new URLSearchParams(search).get('tab');
+    if (DEEP_LINK_TABS.includes(t)) setActiveTab(t);
+  }, [search]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [customUnread, setCustomUnread] = useState(0);
   useEffect(() => {

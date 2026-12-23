@@ -27,6 +27,7 @@ import BlogListPage from './components/BlogListPage';
 import BlogPostPage from './components/BlogPostPage';
 import VerifyEmailPage from './components/VerifyEmailPage';
 import { isEmailVerified } from './utils/emailVerification';
+import { setPostAuthRedirect } from './utils/postAuthRedirect';
 import Seo from './components/Seo';
 import LandingPage from './components/LandingPage';
 import { LANDING_PAGES } from './seo/landingPagesConfig.js';
@@ -100,6 +101,12 @@ const ProtectedAgentRoute = ({ children, authReady }) => {
     </div>
   );
   const user = userStore.get();
+  if (!user && /[?&]request=/.test(location.search)) {
+    // A custom-request link (WhatsApp/email) opened while logged out: ask the
+    // agent to log in, then bring them back to that request.
+    setPostAuthRedirect(location.pathname + location.search);
+    return <Navigate to="/" state={{ from: location.pathname, openLogin: true }} replace />;
+  }
   if (!user || user.role !== 'agent') return <Navigate to="/" state={{ from: location.pathname }} replace />;
   return children;
 };

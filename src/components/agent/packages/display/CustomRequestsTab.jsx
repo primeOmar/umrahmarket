@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Inbox, Loader2, RefreshCw, Users, Calendar } from 'lucide-react';
 import { getIncomingRequests, markRequestViewed } from '../services/inquiriesApi';
 import OfferEditor from './OfferEditor';
@@ -10,9 +10,23 @@ const Row = ({ label, children }) => children ? (
   <div className="flex text-sm"><span className="w-32 text-gray-400 flex-shrink-0">{label}</span><span className="text-gray-800">{children}</span></div>
 ) : null;
 
-const RequestCard = ({ r, onChanged }) => {
+// ?request=ABC123 (WhatsApp and email links) opens and highlights that request.
+const linkedRef = () => {
+  if (typeof window === 'undefined') return null;
+  const v = new URLSearchParams(window.location.search).get('request');
+  return v ? v.trim().toUpperCase().slice(0, 12) : null;
+};
+
+const RequestCard = ({ r, onChanged, linked = false }) => {
   const d = r.details || {};
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(linked);
+  const cardRef = useRef(null);
+  useEffect(() => {
+    if (!linked) return;
+    cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (r.my_status === 'new') markRequestViewed(r.recipient_id).then(onChanged).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linked]);
   const closed = r.request_status !== 'open';
 
   const toggle = async () => {
@@ -21,7 +35,7 @@ const RequestCard = ({ r, onChanged }) => {
   };
 
   return (
-    <div className="bg-white rounded-xl border border-gray-100 shadow-sm">
+    <div ref={cardRef} className={`bg-white rounded-xl border shadow-sm scroll-mt-24 ${linked ? 'border-emerald-400 ring-2 ring-emerald-100' : 'border-gray-100'}`}>
       <button onClick={toggle} className="w-full text-left p-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-gray-900">
@@ -66,6 +80,7 @@ const RequestCard = ({ r, onChanged }) => {
 };
 
 const CustomRequestsTab = ({ onUnreadChange }) => {
+  const [focusRef] = useState(linkedRef);
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -93,7 +108,14 @@ const CustomRequestsTab = ({ onUnreadChange }) => {
       {loading ? <div className="py-16 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-gray-400" /></div>
         : error ? <p className="text-sm text-red-600 bg-red-50 rounded-lg p-3">{error}</p>
         : list.length === 0 ? <div className="py-16 text-center text-gray-400"><Inbox className="h-10 w-10 mx-auto mb-2" />No requests yet</div>
-        : list.map((r) => <RequestCard key={r.recipient_id} r={r} onChanged={load} />)}
+        : (
+          <>
+            {focusRef && !list.some((r) => r.ref === focusRef) && (
+              <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">Request #{focusRef} is not in your list. It may have been closed, or it was sent to other agents.</p>
+            )}
+            {list.map((r) => <RequestCard key={r.recipient_id} r={r} onChanged={load} linked={r.ref === focusRef} />)}
+          </>
+        )}
     </div>
   );
 };

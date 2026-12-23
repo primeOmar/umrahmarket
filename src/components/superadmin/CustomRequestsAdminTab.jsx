@@ -125,8 +125,85 @@ const RECIPIENT_STATUS = {
 };
 const RECIPIENT_FILTERS = [['all', 'All'], ['responded', 'Offer sent'], ['viewed', 'Viewed'], ['new', 'Not opened'], ['declined', 'Declined']];
 
+const WA_TONE = {
+  read: 'text-emerald-700', delivered: 'text-emerald-700', sent: 'text-gray-500', queued: 'text-gray-500',
+  failed: 'text-red-600', undelivered: 'text-red-600',
+};
+
+/** Links the superadmin's own WhatsApp / phone / email to the agent, pre-filled with the request. */
+function agentLinks(x, request) {
+  const site = typeof window !== 'undefined' ? window.location.origin : 'https://www.umrahmarket.net';
+  const link = `${site}/agent/dashboard?tab=custom&request=${encodeURIComponent(request.ref)}`;
+  const summary = request.detailRows.filter(([k]) => ['Travel month', 'Travellers', 'Nights', 'Budget'].includes(k)).map(([, v]) => v).join(', ');
+  const text = `Assalamu alaikum ${x.agentName}, this is UmrahMarket. A pilgrim's custom Umrah request #${request.ref}${summary ? ` (${summary})` : ''} is waiting for your offer. Log in to reply or attach one of your packages: ${link}`;
+  return {
+    wa: waLink(x.agentPhone) ? `${waLink(x.agentPhone)}?text=${encodeURIComponent(text)}` : null,
+    tel: x.agentPhone ? `tel:${x.agentPhone}` : null,
+    mail: x.agentEmail
+      ? `mailto:${x.agentEmail}?subject=${encodeURIComponent(`Custom Umrah request #${request.ref} is waiting for your offer`)}&body=${encodeURIComponent(text)}`
+      : null,
+  };
+}
+
+function AgentRow({ x, request }) {
+  const [sending, setSending] = useState(false);
+  const [wa, setWa] = useState(x.whatsapp);
+  const [label, tone] = RECIPIENT_STATUS[x.status] || RECIPIENT_STATUS.new;
+  const when = x.respondedAt || x.viewedAt;
+  const links = agentLinks(x, request);
+  const icon = 'inline-flex h-7 w-7 items-center justify-center rounded-lg ring-1 ring-gray-200 hover:bg-gray-50';
+
+  const sendWhatsApp = async () => {
+    setSending(true);
+    try {
+      const d = await api(`/${encodeURIComponent(request.id)}/agents/${encodeURIComponent(x.id)}/whatsapp`, { method: 'POST' });
+      toast.success(d.message || 'WhatsApp sent');
+      setWa({ sentAt: new Date().toISOString(), status: 'sent', count: (wa?.count || 0) + 1 });
+    } catch (e) { toast.error(e.message); } finally { setSending(false); }
+  };
+
+  return (
+    <li className="px-3 py-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm text-gray-800">
+            {x.agentName}{x.agentNumber ? <span className="ml-1 text-xs text-gray-400">#{x.agentNumber}</span> : null}
+          </p>
+          <p className="text-[11px] text-gray-400">
+            {when ? `${x.respondedAt ? 'Replied' : 'Opened'} ${ago(when)} · ` : ''}
+            {x.whatsappOptedOut ? <span className="text-amber-700">WhatsApp turned off</span>
+              : !x.agentPhone ? <span>No phone number</span>
+                : wa ? <span className={WA_TONE[wa.status] || 'text-gray-500'}>WhatsApp {wa.status === 'failed' || wa.status === 'undelivered' ? 'failed' : wa.status} {ago(wa.sentAt)}{wa.count > 1 ? ` (${wa.count}×)` : ''}</span>
+                  : <span>No WhatsApp sent yet</span>}
+          </p>
+        </div>
+        <div className="flex flex-shrink-0 items-center gap-1">
+          {x.clientDecision === 'accepted' && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">Client accepted</span>}
+          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${tone}`}>{label}</span>
+        </div>
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {links.wa && (
+          <a href={links.wa} target="_blank" rel="noopener noreferrer" title="Chat on WhatsApp (opens your WhatsApp with a message ready)"
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
+            <MessageCircle className="h-3 w-3" /> Chat on WhatsApp
+          </a>
+        )}
+        {x.agentPhone && !x.whatsappOptedOut && (
+          <button type="button" onClick={sendWhatsApp} disabled={sending} title="Send the official UmrahMarket WhatsApp with the request and a login link"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50 disabled:opacity-50">
+            {sending ? <Loader className="h-3 w-3 animate-spin" /> : <BellRing className="h-3 w-3" />} {wa ? 'Send request again' : 'Send request'}
+          </button>
+        )}
+        {links.tel && <a href={links.tel} className={icon} title={`Call ${x.agentPhone}`} aria-label="Call agent"><Phone className="h-3.5 w-3.5 text-gray-600" /></a>}
+        {links.mail && <a href={links.mail} className={icon} title={`Email ${x.agentEmail}`} aria-label="Email agent"><Mail className="h-3.5 w-3.5 text-gray-600" /></a>}
+      </div>
+    </li>
+  );
+}
+
 // Every agent the request was sent to, with how far each one got.
-function SentToList({ recipients = [] }) {
+function SentToList({ recipients = [], request }) {
   const [show, setShow] = useState('all');
   const [q, setQ] = useState('');
   const counts = useMemo(() => recipients.reduce((m, x) => ({ ...m, [x.status]: (m[x.status] || 0) + 1 }), {}), [recipients]);
@@ -157,25 +234,8 @@ function SentToList({ recipients = [] }) {
             className="w-full rounded-md border border-gray-200 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 sm:w-40" />
         )}
       </div>
-      <ul className="max-h-72 divide-y divide-gray-50 overflow-y-auto">
-        {list.map((x) => {
-          const [label, tone] = RECIPIENT_STATUS[x.status] || RECIPIENT_STATUS.new;
-          const when = x.respondedAt || x.viewedAt;
-          return (
-            <li key={x.id} className="flex items-center justify-between gap-2 px-3 py-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm text-gray-800">
-                  {x.agentName}{x.agentNumber ? <span className="ml-1 text-xs text-gray-400">#{x.agentNumber}</span> : null}
-                </p>
-                {when && <p className="text-[11px] text-gray-400">{x.respondedAt ? 'replied' : 'opened'} {ago(when)}</p>}
-              </div>
-              <div className="flex flex-shrink-0 items-center gap-1">
-                {x.clientDecision === 'accepted' && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">Client accepted</span>}
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${tone}`}>{label}</span>
-              </div>
-            </li>
-          );
-        })}
+      <ul className="max-h-96 divide-y divide-gray-50 overflow-y-auto">
+        {list.map((x) => <AgentRow key={x.id} x={x} request={request} />)}
         {!list.length && <li className="px-3 py-4 text-center text-xs text-gray-400">No agents match.</li>}
       </ul>
     </div>
@@ -236,7 +296,7 @@ function RequestCard({ r, isNew }) {
       {showAgents && (
         <div className="mt-3">
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Sent to</p>
-          <SentToList recipients={r.recipients} />
+          <SentToList recipients={r.recipients} request={r} />
         </div>
       )}
 

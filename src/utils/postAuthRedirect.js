@@ -36,8 +36,9 @@ export function peekPostAuthRedirect() {
 }
 
 /**
- * Returns the saved path (once) for a pilgrim account, then forgets it.
- * Non-client accounts (agents) never get redirected into pilgrim pages.
+ * Returns the saved path (once), then forgets it. Agent pages (/agent/…, e.g.
+ * a custom-request WhatsApp link) only go to agents; every other saved path
+ * only goes to pilgrims.
  */
 export function consumePostAuthRedirect(user) {
   const path = peekPostAuthRedirect();
@@ -45,6 +46,8 @@ export function consumePostAuthRedirect(user) {
     storage()?.removeItem(KEY);
   } catch { /* ignore */ }
   if (!path) return null;
+  const agentPath = path.startsWith('/agent/');
+  if (user?.role === 'agent') return agentPath ? path : null;
   if (user && user.role && user.role !== 'client') return null;
-  return path;
+  return agentPath ? null : path;
 }
