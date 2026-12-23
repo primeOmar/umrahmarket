@@ -102,7 +102,7 @@ function TransferForm({ plan, packages, onDone, onCancel }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-gray-600">
-        All <strong>{fmtKes(plan.paidKes)}</strong> you paid will move to the package you choose. If it costs more, you pay the balance in bits before its new deadline.
+        All <strong>{fmtKes(plan.paidKes)}</strong> you paid will move to the package you choose. If it costs more, you pay the balance before its new deadline.
       </p>
       {options.length === 0 ? (
         <p className="rounded-xl bg-gray-50 p-3 text-sm text-gray-500">No other packages are available right now. Please check again soon.</p>
@@ -159,7 +159,7 @@ export default function PaymentPlansTab({ packages, onBrowse, darkMode }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className={`text-xl font-bold ${title}`}>Payment Plans</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Pay for your Umrah package in bits. Your booking is confirmed once it is fully paid.</p>
+          <p className="text-sm text-gray-500 mt-0.5">Pay a deposit on your Umrah package now and the rest before the deadline. Your booking is confirmed once it is fully paid.</p>
         </div>
         <button onClick={load} className="flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50">
           <RefreshCw className="h-4 w-4" /> Refresh
@@ -172,7 +172,7 @@ export default function PaymentPlansTab({ packages, onBrowse, darkMode }) {
       {plans.length === 0 && (
         <div className={`rounded-2xl border p-6 text-center ${card}`}>
           <p className={`font-semibold ${title}`}>No payment plans yet</p>
-          <p className="mt-1 text-sm text-gray-500">Choose a package, tap <strong>Book</strong>, then choose <strong>Pay in bits</strong> at the payment step. Pay a deposit now and the rest whenever you can before the deadline.</p>
+          <p className="mt-1 text-sm text-gray-500">Choose a package, tap <strong>Book</strong>, then choose <strong>Pay deposit</strong> at the payment step. Pay a deposit now and the rest whenever you can before the deadline.</p>
           {onBrowse && <button onClick={onBrowse} className="mt-4 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white">Browse packages</button>}
         </div>
       )}

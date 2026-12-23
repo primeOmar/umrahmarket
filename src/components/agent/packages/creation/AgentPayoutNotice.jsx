@@ -31,7 +31,7 @@ export default function AgentPayoutNotice({ priceUsd }) {
       )}
 
       <p className="text-xs leading-relaxed" style={{ color: "#4a7c5f" }}>
-        The same {AGENT_CUT_PCT}% applies however the pilgrim pays: M-Pesa, card, Paystack, pay in bits or Lipa Mdogo Mdogo.
+        The same {AGENT_CUT_PCT}% applies however the pilgrim pays: M-Pesa, card, Paystack, a deposit or Lipa Mdogo Mdogo.
         Payment provider fees and the cost of sending the money to you come out of the {AGENT_CUT_PCT}%, so nothing else is deducted.
       </p>
 

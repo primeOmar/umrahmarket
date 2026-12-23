@@ -79,7 +79,7 @@ function PlanSwitches({ request }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-sm font-semibold text-gray-900">Switch on / off</p>
-          <p className="text-xs text-gray-500">Starts off. Turn on each channel, then pay in bits, once the checklist is complete.</p>
+          <p className="text-xs text-gray-500">Starts off. Turn on each channel, then deposits, once the checklist is complete.</p>
         </div>
         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${s.live.newPlans ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>
           {s.live.newPlans ? 'Live for pilgrims' : 'Not live'}
@@ -94,7 +94,7 @@ function PlanSwitches({ request }) {
           r.card.missing.length ? <p className="text-xs text-amber-700 mt-0.5">Server is missing: {r.card.missing.join(', ')}</p> : null)}
         {row('mpesaEnabled', 'M-Pesa deposits (Daraja STK push)', 'Pilgrim pays the amount + the M-Pesa transaction fee.', s.mpesaEnabled, s.live.mpesa,
           r.mpesa.missing.length ? <p className="text-xs text-amber-700 mt-0.5">Server is missing: {r.mpesa.missing.join(', ')}</p> : null)}
-        {row('enabled', 'Pay in bits (new plans)', 'Off: no new plans start; existing plans can still pay by the channels that are on. To pause everything, turn the channels off too.', s.enabled, s.live.newPlans)}
+        {row('enabled', 'Pay deposit (new plans)', 'Off: no new plans start; existing plans can still pay by the channels that are on. To pause everything, turn the channels off too.', s.enabled, s.live.newPlans)}
       </div>
 
       <div className="mt-2 rounded-lg bg-gray-50 p-3">
@@ -190,7 +190,7 @@ export default function DepositPlansSection({ request }) {
     <div className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-semibold text-gray-900">Payment plans (pay in bits)</h2>
+          <h2 className="font-semibold text-gray-900">Payment plans (deposits)</h2>
           <p className="text-xs text-gray-500 mt-0.5 max-w-2xl">
             Deposits settle into the holding account. When a plan is fully paid, its booking is created and the payment appears in
             Accounting as <strong>pending disbursement</strong>: send the agency its share there (package price minus the standard 6%, in full) and mark it disbursed. The transfer cost is paid by Umrah Market out of the 6%; you can record it for the books.

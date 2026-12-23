@@ -2725,7 +2725,7 @@ const AgentDashboard = ({ user, onLogout }) => {
                 >
                   <div>
                     <p className="font-semibold text-emerald-900">
-                      You have {instalments.newCount} new client{instalments.newCount === 1 ? '' : 's'} paying in bits
+                      You have {instalments.newCount} new client{instalments.newCount === 1 ? '' : 's'} paying by deposit
                     </p>
                     <p className="text-sm text-emerald-700">They started a deposit plan for one of your packages this week. Tap to view.</p>
                   </div>

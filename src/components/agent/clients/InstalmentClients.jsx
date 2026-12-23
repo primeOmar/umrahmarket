@@ -54,7 +54,7 @@ export default function InstalmentClients({ rows, error, search = '' }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-2 font-semibold text-gray-900">
-            <Wallet className="h-4 w-4 text-emerald-600" /> Paying in bits
+            <Wallet className="h-4 w-4 text-emerald-600" /> Paying by deposit
             <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">{rows.filter((r) => r.status !== 'COMPLETED').length} active</span>
           </h3>
           <p className="mt-0.5 text-xs text-gray-500 max-w-2xl">

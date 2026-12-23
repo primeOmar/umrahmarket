@@ -554,7 +554,7 @@ const SubaccountsSection = ({ request, agents, onOpenReview }) => {
 const SECTIONS = [
   { id: 'providers', label: 'Payment methods' },
   { id: 'agency-details', label: 'Agency payout details' },
-  { id: 'plans', label: 'Payment plans (pay in bits)' },
+  { id: 'plans', label: 'Payment plans (deposits)' },
   { id: 'payouts', label: 'M-Pesa payout review' },
   { id: 'accounts', label: 'M-Pesa payout accounts' },
   { id: 'tariffs', label: 'M-Pesa tariffs & settings' },

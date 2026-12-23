@@ -10,7 +10,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   X, Shield, CheckCircle, AlertCircle,
   Loader2, Lock, Globe, ChevronLeft, ChevronRight, Info, Copy, CreditCard,
-  Minus, Plus, Users,
+  Minus, Plus, Users, Wallet,
 } from 'lucide-react';
 import { request, getPassportStatus, getPassportStatusBatch, paymentGuard, tokenStore, refreshToken } from '../api';
 import PassportVerificationModal from './PassportVerificationModal';
@@ -1390,10 +1390,10 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
                   <button onClick={() => setStep('plan')}
                     className="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/40 hover:border-emerald-400 transition-all group text-left">
                     <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center flex-shrink-0 shadow-lg shadow-emerald-100 group-hover:scale-105 transition-transform">
-                      <span className="text-white font-black text-[10px] leading-none text-center">LIPA<br />MDOGO</span>
+                      <Wallet className="h-6 w-6 text-white" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-gray-900 text-sm">{planConfig.existingPlan ? 'Continue paying in bits' : 'Pay in bits (deposit)'}</p>
+                      <p className="font-semibold text-gray-900 text-sm">{planConfig.existingPlan ? 'Continue your payment plan' : 'Pay deposit'}</p>
                       <p className="text-xs text-gray-500 mt-0.5">
                         {planConfig.existingPlan
                           ? `Paid ${fmtPlanKes(planConfig.existingPlan.paidKes)} of ${fmtPlanKes(planConfig.existingPlan.totalKes)}`
