@@ -1489,9 +1489,12 @@ const OverviewTab = ({ stats, auditLogs, onExport }) => (
 );
 
 const AgentsTab = ({ agents, searchQuery, onViewAgent }) => {
+  const q = searchQuery.toLowerCase();
   const filtered = agents.filter(a =>
-    a.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    a.email?.toLowerCase().includes(searchQuery.toLowerCase())
+    a.name?.toLowerCase().includes(q) ||
+    a.agencyName?.toLowerCase().includes(q) ||
+    String(a.agentNumber ?? '').toLowerCase().includes(q) ||
+    a.email?.toLowerCase().includes(q)
   );
 
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -1548,7 +1551,7 @@ const AgentsTab = ({ agents, searchQuery, onViewAgent }) => {
                     : <Square className="h-4 w-4 text-gray-300" />}
                 </button>
               </th>
-              <Th>Agent</Th><Th>Email</Th><Th>Phone</Th><Th>Location</Th><Th>Status</Th><Th>Payout details</Th><Th>Packages</Th><Th>Clients</Th><Th>Joined</Th>
+              <Th>Agency</Th><Th>Agent</Th><Th>Email</Th><Th>Phone</Th><Th>Location</Th><Th>Status</Th><Th>Payout details</Th><Th>Packages</Th><Th>Clients</Th><Th>Joined</Th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -1565,7 +1568,13 @@ const AgentsTab = ({ agents, searchQuery, onViewAgent }) => {
                       : <Square className="h-4 w-4 text-gray-300" />}
                   </button>
                 </Td>
-                <Td><span className="font-medium text-gray-900">{agent.name}</span></Td>
+                <Td>
+                  {agent.agencyName
+                    ? <span className="font-semibold text-gray-900">{agent.agencyName}</span>
+                    : <span className="text-xs italic text-gray-400">No agency name</span>}
+                  {agent.agentNumber && <span className="block text-[11px] text-gray-400">#{agent.agentNumber}</span>}
+                </Td>
+                <Td><span className="text-gray-700">{agent.name || '—'}</span></Td>
                 <Td>{agent.email}</Td>
                 <Td className="whitespace-nowrap">{agent.phone || '—'}</Td>
                 <Td>
@@ -1599,7 +1608,7 @@ const AgentsTab = ({ agents, searchQuery, onViewAgent }) => {
                 <Td className="text-gray-400">{agent.createdAt ? format(new Date(agent.createdAt), 'MMM d, yyyy') : '—'}</Td>
               </ObservedRow>
             ))}
-            {filtered.length === 0 && <EmptyRow colSpan={10} message="No agents found" />}
+            {filtered.length === 0 && <EmptyRow colSpan={11} message="No agents found" />}
           </tbody>
         </table>
       </TableWrapper>

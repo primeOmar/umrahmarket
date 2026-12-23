@@ -29,7 +29,13 @@ function stateOf(t) {
   if (t.sidSet) {
     if (a === 'rejected') return { tone: 'bg-red-100 text-red-700', label: 'Rejected', actions: d ? ['check', 'recreate'] : [] };
     if (a && a !== 'approved' && a !== 'error') return { tone: 'bg-amber-100 text-amber-800', label: a === 'pending' || a === 'received' ? 'In review' : t.approval.status, actions: [] };
-    return { tone: 'bg-emerald-100 text-emerald-700', label: t.source === 'env' ? 'Live (Render)' : 'Live', actions: [] };
+    const live = t.source === 'env' ? 'Live (Render)' : 'Live';
+    const ns = lower(t.next?.status);
+    if (ns === 'pending' || ns === 'received') return { tone: 'bg-teal-100 text-teal-800', label: `${live} · new wording in review`, actions: ['check'] };
+    if (ns === 'rejected') return { tone: 'bg-orange-100 text-orange-800', label: `${live} · new wording rejected`, actions: ['update', 'check'] };
+    if (t.next && ns !== 'approved') return { tone: 'bg-teal-100 text-teal-800', label: `${live} · new wording not submitted`, actions: ['update', 'check'] };
+    if (t.wordingChanged) return { tone: 'bg-sky-100 text-sky-800', label: `${live} · wording changed`, actions: ['update'] };
+    return { tone: 'bg-emerald-100 text-emerald-700', label: live, actions: [] };
   }
   if (!d) return { tone: 'bg-gray-100 text-gray-600', label: 'Not set up', actions: ['create'] };
   if (ds === 'pending' || ds === 'received') return { tone: 'bg-amber-100 text-amber-800', label: 'In review', actions: ['check'] };
@@ -42,6 +48,8 @@ const ACTIONS = {
   create: { label: 'Create & submit', busy: 'Creating…', icon: Plus, primary: true },
   submit: { label: 'Submit to WhatsApp', busy: 'Submitting…', icon: Send, primary: true },
   check: { label: 'Check status', busy: 'Checking…', icon: ShieldCheck },
+  update: { label: 'Update wording', busy: 'Submitting…', icon: Send, primary: true, path: 'update-wording',
+    confirm: 'Submit the new wording to WhatsApp? The current version keeps sending until the new one is approved, then it switches over by itself.' },
   recreate: { label: 'Re-create', busy: 'Re-creating…', icon: RotateCcw,
     confirm: 'Replace this template with the current wording and submit it to WhatsApp again under a new name?' },
 };
@@ -105,6 +113,13 @@ function Row({ t, busy, onAction }) {
               {t.source === 'env' && ' (not used while Render has a value)'}
             </p>
           )}
+          {t.next && (
+            <p className="break-words"><span className="text-gray-500">New wording:</span> <code>{t.next.sid}</code> (version {t.next.version}, {t.next.status || 'not submitted'})
+              {t.next.reason && <span className="text-red-600"> WhatsApp: {t.next.reason}</span>}
+              {' '}The current version keeps sending until it is approved.
+            </p>
+          )}
+          {t.wordingChanged && !t.next && <p className="text-sky-700">The wording above is new: the version being sent still has the old wording. Press <b>Update wording</b> to submit it.</p>}
           <p className="break-words"><span className="text-gray-500">Sent by:</span> {t.usedBy}</p>
           {(t.approval?.reason || t.dashboard?.reason) && <p className="text-red-600">WhatsApp: {t.approval?.reason || t.dashboard?.reason}</p>}
           {st.actions.includes('create') && !t.canCreate && (
@@ -158,9 +173,13 @@ export default function WhatsAppTemplatesPanel({ waFetch, uploadImage, refreshKe
   const runAction = useCallback(async (t, action) => {
     setBusy((b) => ({ ...b, [t.key]: action }));
     try {
-      const r = await post(`/catalog/${encodeURIComponent(t.key)}/${action}`);
-      const msg = doneMessage(action, r.template);
-      if (lower(r.template?.status) === 'rejected') toast.error(`${t.key}: ${msg}`);
+      const r = await post(`/catalog/${encodeURIComponent(t.key)}/${ACTIONS[action]?.path || action}`);
+      const ns = lower(r.template?.next?.status);
+      const msg = action === 'update'
+        ? (ns === 'pending' || ns === 'received' ? 'New wording sent to WhatsApp. The current version keeps sending until it is approved.' : `New wording created (${r.template?.next?.status}). ${r.template?.next?.reason || ''}`)
+        : r.template?.next && ns === 'rejected' ? `WhatsApp rejected the new wording${r.template.next.reason ? `: ${r.template.next.reason}` : ''}. The current version still sends.`
+          : doneMessage(action, r.template);
+      if (lower(r.template?.status) === 'rejected' || (action !== 'update' && ns === 'rejected')) toast.error(`${t.key}: ${msg}`);
       else toast.success(`${t.key}: ${msg}`);
       await load(false);
     } catch (e) {
@@ -186,6 +205,18 @@ export default function WhatsAppTemplatesPanel({ waFetch, uploadImage, refreshKe
   const missingHere = rows.filter((t) => !t.sidSet && !t.dashboard).length;
   const creatableHere = rows.filter((t) => !t.sidSet && !t.dashboard && t.canCreate).length;
   const counts = data?.counts || {};
+  const changedHere = rows.filter((t) => t.sidSet && t.wordingChanged && !['pending', 'received'].includes(lower(t.next?.status))).length;
+  const [updatingAll, setUpdatingAll] = useState(false);
+  const updateAllWording = async () => {
+    if (!window.confirm(`Submit the new wording of ${changedHere} live template${changedHere === 1 ? '' : 's'} to WhatsApp? The current versions keep sending until each new one is approved, then switch over by themselves.`)) return;
+    setUpdatingAll(true);
+    try {
+      const r = await post('/catalog/update-wording-all', aud === 'all' ? {} : { audience: aud });
+      (r.failed ? toast.error : toast.success)(`New wording: ${r.submitted} submitted${r.failed ? `, ${r.failed} failed` : ''}. Each switches over once WhatsApp approves it.`, { duration: 7000 });
+      for (const f of (r.results || []).filter((x) => x.result === 'failed')) toast.error(`${f.key}: ${f.reason}`, { duration: 9000 });
+      await load(false);
+    } catch (e) { toast.error(e.message); } finally { setUpdatingAll(false); }
+  };
   const setup = data?.setup;
 
   const setUpMissing = async () => {
@@ -239,6 +270,13 @@ export default function WhatsAppTemplatesPanel({ waFetch, uploadImage, refreshKe
                 className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
                 {checking ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />} Check approval
               </button>
+              {changedHere > 0 && (
+                <button type="button" onClick={updateAllWording} disabled={updatingAll}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50">
+                  {updatingAll ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  {updatingAll ? 'Submitting…' : `Update wording (${changedHere})`}
+                </button>
+              )}
               {missingHere > 0 && (
                 <button type="button" onClick={setUpMissing} disabled={settingUp || !creatableHere}
                   title={!creatableHere ? 'Nothing here can be created yet (see the notes below)' : undefined}
@@ -276,6 +314,7 @@ export default function WhatsAppTemplatesPanel({ waFetch, uploadImage, refreshKe
           )}
           <p className="px-4 pb-2 text-xs text-gray-500 sm:px-5">
             Press <b>Create</b> (or <b>Set up missing</b>) to create a template in Twilio and submit it to WhatsApp. It goes live by itself once WhatsApp approves it, usually within a day, with no Render change. A template that is not live is simply skipped. A value set on Render always takes priority.
+            {' '}Changed the wording of a live template? Press <b>Check approval</b> to find it, then <b>Update wording</b>: the old version keeps sending until WhatsApp approves the new one.
           </p>
           <ul>{rows.map((t) => <Row key={t.key} t={t} busy={busy[t.key]} onAction={runAction} />)}</ul>
         </div>

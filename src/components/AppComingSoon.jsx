@@ -213,8 +213,17 @@ const AppComingSoon = () => (
           Be the first to know when it launches:
           <a href="https://www.instagram.com/umrahmarket360" target="_blank" rel="noopener noreferrer"
             className="inline-flex items-center gap-1 font-semibold text-amber-200 underline-offset-4 hover:underline">
-            <Instagram className="h-4 w-4" /> @umrahmarket360
+            <Instagram className="h-4 w-4" /> Instagram
           </a>
+          <span aria-hidden className="text-emerald-100/40">·</span>
+          <a href="https://www.tiktok.com/@umrahmarket360" target="_blank" rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-semibold text-amber-200 underline-offset-4 hover:underline">
+            <svg viewBox="0 0 24 24" aria-hidden className="h-4 w-4 fill-current">
+              <path d="M19.6 6.7a4.8 4.8 0 0 1-3.8-4.2V2h-3.4v13.4a2.9 2.9 0 0 1-5.2 1.7 2.9 2.9 0 0 1 3.2-4.5V9.1a6.3 6.3 0 0 0-5.4 10.7 6.3 6.3 0 0 0 10.8-4.4V8.6a8.2 8.2 0 0 0 4.8 1.5V6.7z" />
+            </svg>
+            TikTok
+          </a>
+          <span className="text-emerald-100/60">@umrahmarket360</span>
         </p>
         <p className="cs-rise mt-2 text-xs text-emerald-200/60 lg:text-left" style={{ animationDelay: '.8s' }}>
           <Smartphone className="mr-1 inline h-3.5 w-3.5" />
