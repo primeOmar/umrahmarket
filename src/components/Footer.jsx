@@ -154,7 +154,7 @@ const Footer = () => {
               </li>
               <li className="flex items-start space-x-2">
                 <MapPin className="h-5 w-5 text-green-400 flex-shrink-0 mt-0.5" />
-                <span className="text-gray-400">Al Mukaram Shopping Centre, Eastleigh, Nairobi, Kenya.</span>
+                <span className="text-gray-400">Travel House, Floor 5, Office 17, Muindi Mbingu Street (opposite City Hall Annexe), Nairobi, Kenya.</span>
               </li>
             </ul>
           </div>
