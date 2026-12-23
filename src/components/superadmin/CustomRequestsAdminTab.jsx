@@ -1,0 +1,310 @@
+// Superadmin → Custom Requests
+// Every custom package request a client sends, with the client's name, email
+// and phone (agents never see these), the full request, who it went to and
+// every agent reply. New requests are also emailed to the superadmins.
+// API: /api/superadmin/custom-requests (routes/customRequestsAdmin.routes.js)
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle, BellRing, CheckCircle, ChevronDown, ChevronUp, ClipboardList, Copy, Inbox,
+  Loader, Mail, MessageCircle, Phone, RefreshCw, Search, Users,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import { formatDistanceToNow } from 'date-fns';
+import { superadminFetch } from './superadminFetch';
+
+const api = (path, options) => superadminFetch(`/superadmin/custom-requests${path}`, options);
+
+const SEEN_KEY = 'sa_custom_requests_seen_at';
+
+/** Open requests created since this superadmin last opened the tab (nav badge). */
+export function useNewCustomRequestCount(enabled = true) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let alive = true;
+    const load = () => api('?status=open')
+      .then((d) => {
+        if (!alive) return;
+        const seen = Number(localStorage.getItem(SEEN_KEY) || 0);
+        setCount((d.data || []).filter((r) => new Date(r.createdAt).getTime() > seen).length);
+      })
+      .catch(() => {});
+    load();
+    const id = setInterval(load, 120_000);
+    const onSeen = () => setCount(0);
+    window.addEventListener('sa-custom-requests-seen', onSeen);
+    return () => { alive = false; clearInterval(id); window.removeEventListener('sa-custom-requests-seen', onSeen); };
+  }, [enabled]);
+  return count;
+}
+
+const FILTERS = [
+  ['open', 'Open'],
+  ['accepted', 'Accepted'],
+  ['closed', 'Closed'],
+  ['all', 'All'],
+];
+
+const STATUS_TONE = {
+  open: 'bg-blue-100 text-blue-700',
+  accepted: 'bg-emerald-100 text-emerald-700',
+  closed: 'bg-gray-100 text-gray-600',
+};
+
+const ago = (d) => { try { return d ? formatDistanceToNow(new Date(d), { addSuffix: true }) : ''; } catch { return ''; } };
+const fullDate = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+const waLink = (phone) => {
+  const digits = String(phone || '').replace(/[^\d]/g, '');
+  return digits.length >= 9 ? `https://wa.me/${digits}` : null;
+};
+const money = (n, cur = 'USD') => (n != null && Number.isFinite(Number(n)) ? `${cur} ${Number(n).toLocaleString('en-US')}` : null);
+
+function copy(text, label) {
+  if (!text) return;
+  navigator.clipboard?.writeText(text).then(() => toast.success(`${label} copied`)).catch(() => {});
+}
+
+function ClientBlock({ client }) {
+  const wa = waLink(client.phone);
+  return (
+    <div className="rounded-xl bg-gray-50 p-3">
+      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+        Client {client.guest && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 normal-case text-amber-800">guest</span>}
+      </p>
+      <p className="font-semibold text-gray-900">{client.name || '—'}</p>
+      <div className="mt-1 space-y-1 text-sm">
+        {client.email ? (
+          <div className="flex items-center gap-2">
+            <Mail className="h-3.5 w-3.5 flex-shrink-0 text-gray-400" />
+            <a href={`mailto:${client.email}`} className="truncate text-emerald-700 hover:underline">{client.email}</a>
+            <button type="button" onClick={() => copy(client.email, 'Email')} className="rounded p-1 text-gray-400 hover:bg-gray-200" aria-label="Copy email"><Copy className="h-3 w-3" /></button>
+          </div>
+        ) : <p className="text-gray-400">No email</p>}
+        {client.phone ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Phone className="h-3.5 w-3.5 flex-shrink-0 text-gray-400" />
+            <a href={`tel:${client.phone}`} className="text-emerald-700 hover:underline">{client.phone}</a>
+            <button type="button" onClick={() => copy(client.phone, 'Phone')} className="rounded p-1 text-gray-400 hover:bg-gray-200" aria-label="Copy phone"><Copy className="h-3 w-3" /></button>
+            {wa && (
+              <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white hover:bg-emerald-700">
+                <MessageCircle className="h-3 w-3" /> WhatsApp
+              </a>
+            )}
+          </div>
+        ) : <p className="text-gray-400">No phone</p>}
+      </div>
+    </div>
+  );
+}
+
+function OfferSummary({ offer }) {
+  if (!offer || typeof offer !== 'object') return null;
+  const prices = [
+    offer.adult_price && `Adult ${money(offer.adult_price, offer.currency)}`,
+    offer.child_price && `Child ${money(offer.child_price, offer.currency)}`,
+    offer.infant_price && `Infant ${money(offer.infant_price, offer.currency)}`,
+  ].filter(Boolean).join(' · ');
+  const hotels = [offer.makkah_hotel && `Makkah: ${offer.makkah_hotel}`, offer.madinah_hotel && `Madinah: ${offer.madinah_hotel}`].filter(Boolean).join(' · ');
+  const dates = [offer.departure_date, offer.return_date].filter(Boolean).join(' → ');
+  return (
+    <div className="mt-1 space-y-0.5 text-xs text-gray-600">
+      {prices && <p>{prices}</p>}
+      {hotels && <p>{hotels}</p>}
+      {(dates || offer.nights) && <p>{dates}{offer.nights ? `${dates ? ' · ' : ''}${offer.nights} nights` : ''}</p>}
+      {offer.inclusions?.length > 0 && <p><span className="text-gray-400">Includes:</span> {offer.inclusions.join(', ')}</p>}
+      {offer.exclusions?.length > 0 && <p><span className="text-gray-400">Excludes:</span> {offer.exclusions.join(', ')}</p>}
+    </div>
+  );
+}
+
+function RequestCard({ r, isNew }) {
+  const [open, setOpen] = useState(false);
+  const [resending, setResending] = useState(false);
+
+  const resend = async () => {
+    setResending(true);
+    try { const d = await api(`/${encodeURIComponent(r.id)}/resend-alert`, { method: 'POST' }); toast.success(d.message || 'Alert sent'); }
+    catch (e) { toast.error(e.message); } finally { setResending(false); }
+  };
+
+  const headline = r.detailRows.filter(([k]) => ['Travel month', 'Travellers', 'Budget'].includes(k)).map(([, v]) => v).join(' · ');
+
+  return (
+    <li className={`rounded-2xl border bg-white p-4 ${isNew ? 'border-blue-300 ring-2 ring-blue-100' : 'border-gray-200'}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-semibold text-gray-900">
+            Request #{r.ref}
+            {isNew && <span className="ml-2 rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white">NEW</span>}
+          </p>
+          <p className="text-xs text-gray-500" title={fullDate(r.createdAt)}>{ago(r.createdAt)} · {r.client.name || r.client.email || 'Client'}</p>
+          {headline && <p className="mt-0.5 text-sm text-gray-700">{headline}</p>}
+        </div>
+        <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${STATUS_TONE[r.status] || STATUS_TONE.closed}`}>{r.status}</span>
+      </div>
+
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <ClientBlock client={r.client} />
+        <div className="rounded-xl bg-gray-50 p-3">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Agents</p>
+          <p className="text-sm text-gray-800">
+            <Users className="mr-1 inline h-3.5 w-3.5 text-gray-400" />
+            {r.audience === 'all' ? 'All approved agents' : 'Selected agents'} ({r.stats.sentTo})
+          </p>
+          <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+            {[['Viewed', r.stats.viewed], ['Offers', r.stats.responded], ['Declined', r.stats.declined]].map(([k, v]) => (
+              <div key={k} className="rounded-lg bg-white py-1.5 ring-1 ring-gray-200">
+                <p className="text-base font-bold text-gray-900">{v}</p>
+                <p className="text-[11px] text-gray-500">{k}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <button type="button" onClick={() => setOpen((o) => !o)} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-emerald-700 hover:underline">
+        {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+        {open ? 'Hide details' : `Show request details${r.responses.length ? ` and ${r.responses.length} repl${r.responses.length === 1 ? 'y' : 'ies'}` : ''}`}
+      </button>
+
+      {open && (
+        <div className="mt-3 space-y-4">
+          <div>
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">What the client wants</p>
+            {r.detailRows.length ? (
+              <dl className="divide-y divide-gray-100 rounded-xl border border-gray-100">
+                {r.detailRows.map(([k, v]) => (
+                  <div key={k} className="flex gap-3 px-3 py-2 text-sm">
+                    <dt className="w-28 flex-shrink-0 text-gray-400">{k}</dt>
+                    <dd className="min-w-0 whitespace-pre-wrap break-words text-gray-800">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : <p className="text-sm text-gray-500">The client left the details open for agents to suggest.</p>}
+          </div>
+
+          <div>
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Agent replies</p>
+            {r.responses.length === 0 ? (
+              <p className="text-sm text-gray-500">No agent has replied yet.</p>
+            ) : (
+              <ul className="space-y-2">
+                {r.responses.map((x) => (
+                  <li key={x.id} className="rounded-xl border border-gray-100 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-gray-900">
+                        {x.agentName}{x.agentNumber ? <span className="ml-1 text-xs font-normal text-gray-400">#{x.agentNumber}</span> : null}
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        {x.status === 'declined' && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600">Declined</span>}
+                        {x.clientDecision === 'accepted' && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white">Client accepted</span>}
+                        {x.clientDecision === 'declined' && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] text-red-600">Client declined</span>}
+                        {x.price != null && <span className="text-sm font-semibold text-gray-900">{money(x.price)}</span>}
+                      </div>
+                    </div>
+                    {x.message && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{x.message}</p>}
+                    <OfferSummary offer={x.offer} />
+                    <p className="mt-1 text-[11px] text-gray-400">{ago(x.respondedAt)}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <button type="button" onClick={resend} disabled={resending}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50">
+            {resending ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <BellRing className="h-3.5 w-3.5" />} Email this request to superadmins again
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export default function CustomRequestsAdminTab() {
+  const [filter, setFilter] = useState('open');
+  const [data, setData] = useState({ counts: {}, data: [] });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [query, setQuery] = useState('');
+  // Requests newer than the last visit get a NEW tag; opening the tab marks them seen.
+  const [seenAt] = useState(() => (typeof window === 'undefined' ? 0 : Number(localStorage.getItem(SEEN_KEY) || 0)));
+
+  useEffect(() => {
+    localStorage.setItem(SEEN_KEY, String(Date.now()));
+    window.dispatchEvent(new Event('sa-custom-requests-seen'));
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const d = await api(`?status=${filter}`);
+      setData({ counts: d.counts || {}, data: d.data || [] });
+    } catch (e) { setError(e); } finally { setLoading(false); }
+  }, [filter]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return data.data;
+    return data.data.filter((r) => [r.ref, r.client?.name, r.client?.email, r.client?.phone, ...r.detailRows.map(([, v]) => v)]
+      .filter(Boolean).some((v) => String(v).toLowerCase().includes(q)));
+  }, [data.data, query]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-xl font-bold text-gray-900"><ClipboardList className="h-5 w-5 text-emerald-600" />Custom Requests</h2>
+          <p className="text-sm text-gray-500">Every custom package request with the client&apos;s contact details. Agents only see the request, never who sent it. New requests are emailed to superadmins automatically.</p>
+        </div>
+        <button type="button" onClick={load} className="rounded-lg p-2 hover:bg-gray-100" title="Refresh"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button>
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          {FILTERS.map(([id, label]) => {
+            const n = data.counts?.[id];
+            return (
+              <button key={id} type="button" onClick={() => setFilter(id)}
+                className={`flex-shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium ${filter === id ? 'bg-emerald-600 text-white' : 'bg-white text-gray-600 ring-1 ring-gray-200 hover:bg-gray-50'}`}>
+                {label}
+                {n > 0 && <span className={`ml-1.5 rounded-full px-1.5 text-xs ${filter === id ? 'bg-white/25' : 'bg-gray-100 text-gray-700'}`}>{n}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <div className="relative sm:w-64">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search client, ref, notes…"
+            className="w-full rounded-lg border border-gray-200 py-1.5 pl-8 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+      </div>
+
+      {error && (
+        <div className="flex gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" /><p className="font-semibold">{error.message}</p>
+        </div>
+      )}
+
+      {loading && !data.data.length ? (
+        <div className="flex justify-center py-16"><Loader className="h-7 w-7 animate-spin text-emerald-600" /></div>
+      ) : !error && shown.length === 0 ? (
+        <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center">
+          {query ? <Search className="mx-auto mb-2 h-9 w-9 text-gray-300" /> : <Inbox className="mx-auto mb-2 h-9 w-9 text-gray-300" />}
+          <p className="font-medium text-gray-700">{query ? 'No matches' : 'Nothing here'}</p>
+          <p className="text-sm text-gray-400">{query ? 'Try another name, email or reference.' : filter === 'open' ? 'No open custom requests.' : 'No requests in this list.'}</p>
+        </div>
+      ) : (
+        <>
+          <p className="flex items-center gap-1 text-xs text-gray-400"><CheckCircle className="h-3.5 w-3.5" />{shown.length} request{shown.length === 1 ? '' : 's'}</p>
+          <ul className="grid gap-3 xl:grid-cols-2">
+            {shown.map((r) => <RequestCard key={r.id} r={r} isNew={new Date(r.createdAt).getTime() > seenAt} />)}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

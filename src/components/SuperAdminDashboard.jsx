@@ -5,7 +5,7 @@ import {
   Download, RefreshCw, CheckCircle, XCircle, Loader, AlertTriangle,
   Eye, EyeOff, Lock, MapPin, BookOpen, ExternalLink,
   HelpCircle, Flag, MessagesSquare,ChartNoAxesCombined,
-  Mail, Send, CheckSquare, Square, Newspaper, CreditCard, ShieldCheck
+  Mail, Send, CheckSquare, Square, Newspaper, CreditCard, ShieldCheck, ClipboardList
 } from 'lucide-react';
 import KshIcon from '../savings/KshIcon';
 import SavingsAdminTab from '../savings/SavingsAdminTab';
@@ -20,6 +20,7 @@ import PublicChatTab, { usePublicChatUnread } from '../publicchat/PublicChatTab'
 import ComplaintsTab from '../complains/ComplaintsTab'
 import FaqsTab from '../faq/FaqsTab';
 import PassportsReviewTab, { usePassportReviewCount } from './superadmin/PassportsReviewTab';
+import CustomRequestsAdminTab, { useNewCustomRequestCount } from './superadmin/CustomRequestsAdminTab';
 import AgentShopTraffic from '../visits/AgentShopTraffic'
 import BlogTab from '../agent/blog/BlogTab';
 import TasksTab from '../tasks/TasksTab';
@@ -275,7 +276,12 @@ export const SuperAdminDashboard = () => {
     }
     return `https://www.google.com/maps/embed?pb=${encodeURIComponent(url)}`;
   };
-  const [activeTab, setActiveTab] = useState('overview');
+  // ?tab=customrequests (links in superadmin alert emails) opens that tab.
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window === 'undefined') return 'overview';
+    const t = new URLSearchParams(window.location.search).get('tab');
+    return ['customrequests', 'passports'].includes(t) ? t : 'overview';
+  });
   const [searchQuery, setSearchQuery] = useState('');
 
   // Data
@@ -731,6 +737,7 @@ const {
   );
   // Suspended packages the agent has updated: waiting for superadmin to accept.
   const passportsToReviewCount = usePassportReviewCount();
+  const newCustomRequestsCount = useNewCustomRequestCount();
   const packagesToReviewCount = useMemo(
     () => packages.filter((p) => p.suspended && p.agentUpdatedAt).length,
     [packages],
@@ -759,6 +766,7 @@ const navItems = [
   { id: 'documents',  label: 'Documents',    icon: FileText,       count: newPendingDocumentsCount },
   { id: 'packages',   label: 'Packages',     icon: Package,        count: packagesToReviewCount },
   { id: 'passports',  label: 'Passports',    icon: ShieldCheck,    count: passportsToReviewCount },
+  { id: 'customrequests', label: 'Custom Requests', icon: ClipboardList, count: newCustomRequestsCount },
   { id: 'resources',  label: 'Resources',    icon: BookOpen },
   { id: 'faqs',       label: 'FAQs',         icon: HelpCircle },
   { id: 'blog',       label: 'Blog',         icon: Newspaper },
@@ -916,6 +924,7 @@ const navItems = [
           {activeTab === 'resources' && <ResourcesTab />}
              {activeTab === 'faqs'       && <FaqsTab />}
              {activeTab === 'passports'  && <PassportsReviewTab />}
+             {activeTab === 'customrequests' && <CustomRequestsAdminTab />}
              {activeTab === 'blog'       && <BlogTab />}
                 {activeTab === 'visits'       && <AgentShopTraffic />}
                     {activeTab === 'complaints' && <ComplaintsTab />}
