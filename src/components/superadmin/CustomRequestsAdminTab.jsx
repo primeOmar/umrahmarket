@@ -117,9 +117,75 @@ function OfferSummary({ offer }) {
   );
 }
 
+const RECIPIENT_STATUS = {
+  responded: ['Offer sent', 'bg-emerald-100 text-emerald-700'],
+  declined: ['Declined', 'bg-gray-200 text-gray-600'],
+  viewed: ['Viewed', 'bg-blue-100 text-blue-700'],
+  new: ['Not opened', 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'],
+};
+const RECIPIENT_FILTERS = [['all', 'All'], ['responded', 'Offer sent'], ['viewed', 'Viewed'], ['new', 'Not opened'], ['declined', 'Declined']];
+
+// Every agent the request was sent to, with how far each one got.
+function SentToList({ recipients = [] }) {
+  const [show, setShow] = useState('all');
+  const [q, setQ] = useState('');
+  const counts = useMemo(() => recipients.reduce((m, x) => ({ ...m, [x.status]: (m[x.status] || 0) + 1 }), {}), [recipients]);
+  const list = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return recipients.filter((x) => (show === 'all' || x.status === show)
+      && (!needle || `${x.agentName} ${x.agentNumber || ''}`.toLowerCase().includes(needle)));
+  }, [recipients, show, q]);
+
+  if (!recipients.length) return <p className="text-sm text-gray-500">No agents are recorded for this request.</p>;
+  return (
+    <div className="rounded-xl border border-gray-100">
+      <div className="flex flex-col gap-2 border-b border-gray-100 p-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="-mx-0.5 flex gap-1 overflow-x-auto px-0.5">
+          {RECIPIENT_FILTERS.map(([id, label]) => {
+            const n = id === 'all' ? recipients.length : counts[id] || 0;
+            if (id !== 'all' && !n) return null;
+            return (
+              <button key={id} type="button" onClick={() => setShow(id)}
+                className={`flex-shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${show === id ? 'bg-emerald-600 text-white' : 'bg-gray-50 text-gray-600 hover:bg-gray-100'}`}>
+                {label} <span className="opacity-70">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+        {recipients.length > 8 && (
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find agent…"
+            className="w-full rounded-md border border-gray-200 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 sm:w-40" />
+        )}
+      </div>
+      <ul className="max-h-72 divide-y divide-gray-50 overflow-y-auto">
+        {list.map((x) => {
+          const [label, tone] = RECIPIENT_STATUS[x.status] || RECIPIENT_STATUS.new;
+          const when = x.respondedAt || x.viewedAt;
+          return (
+            <li key={x.id} className="flex items-center justify-between gap-2 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm text-gray-800">
+                  {x.agentName}{x.agentNumber ? <span className="ml-1 text-xs text-gray-400">#{x.agentNumber}</span> : null}
+                </p>
+                {when && <p className="text-[11px] text-gray-400">{x.respondedAt ? 'replied' : 'opened'} {ago(when)}</p>}
+              </div>
+              <div className="flex flex-shrink-0 items-center gap-1">
+                {x.clientDecision === 'accepted' && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">Client accepted</span>}
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${tone}`}>{label}</span>
+              </div>
+            </li>
+          );
+        })}
+        {!list.length && <li className="px-3 py-4 text-center text-xs text-gray-400">No agents match.</li>}
+      </ul>
+    </div>
+  );
+}
+
 function RequestCard({ r, isNew }) {
   const [open, setOpen] = useState(false);
   const [resending, setResending] = useState(false);
+  const [showAgents, setShowAgents] = useState(false);
 
   const resend = async () => {
     setResending(true);
@@ -159,8 +225,20 @@ function RequestCard({ r, isNew }) {
               </div>
             ))}
           </div>
+          <button type="button" onClick={() => setShowAgents((v) => !v)}
+            className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline">
+            {showAgents ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            {showAgents ? 'Hide agents' : `See which agents (${r.stats.sentTo})`}
+          </button>
         </div>
       </div>
+
+      {showAgents && (
+        <div className="mt-3">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Sent to</p>
+          <SentToList recipients={r.recipients} />
+        </div>
+      )}
 
       <button type="button" onClick={() => setOpen((o) => !o)} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-emerald-700 hover:underline">
         {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -249,7 +327,7 @@ export default function CustomRequestsAdminTab() {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return data.data;
-    return data.data.filter((r) => [r.ref, r.client?.name, r.client?.email, r.client?.phone, ...r.detailRows.map(([, v]) => v)]
+    return data.data.filter((r) => [r.ref, r.client?.name, r.client?.email, r.client?.phone, ...r.detailRows.map(([, v]) => v), ...(r.recipients || []).map((x) => x.agentName)]
       .filter(Boolean).some((v) => String(v).toLowerCase().includes(q)));
   }, [data.data, query]);
 
@@ -278,7 +356,7 @@ export default function CustomRequestsAdminTab() {
         </div>
         <div className="relative sm:w-64">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search client, ref, notes…"
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search client, agent, ref, notes…"
             className="w-full rounded-lg border border-gray-200 py-1.5 pl-8 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         </div>
       </div>
