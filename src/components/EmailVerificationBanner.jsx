@@ -157,6 +157,11 @@ const EmailVerificationBanner = ({ user, darkMode = false, blocking = false, onV
                 </p>
               )}
               {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
+              {user.role === 'client' && (
+                <p className="text-sm text-gray-600 mt-2">
+                  On the Umrah waiting list? <a href="/umrah-waitlist" className="font-semibold text-emerald-700 underline">Add your passport</a>
+                </p>
+              )}
               {cooldownLeft > 0 && (
                 <p className="text-xs text-amber-700 mt-2">
                   You can resend again in {cooldownLeft}s.

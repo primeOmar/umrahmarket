@@ -36,6 +36,7 @@ import LipaMdogoFab from './savings/LipaMdogoFab';
 import SavingsCallback from './savings/SavingsCallback';
 import PaymentPlanCallback from './paymentPlans/PaymentPlanCallback';
 import AppComingSoon from './components/AppComingSoon';
+import WaitlistGate from './waitlist/WaitlistGate';
 
 // window.location.origin doesn't exist during SSR — guarded fallback to the
 // real production origin so the Home route's Seo/jsonLd props (evaluated
@@ -120,6 +121,9 @@ const ProtectedClientRoute = ({ children, authReady }) => {
     </div>
   );
   const user = userStore.get();
+  // Waiting-list links (WhatsApp, email) opened while signed out, or before the
+  // email is confirmed: that page works without the dashboard.
+  if ((!user || (user.role === 'client' && !isEmailVerified(user))) && /[?&]tab=waitlist\b/.test(location.search)) return <Navigate to="/umrah-waitlist" replace />;
   if (!user || user.role !== 'client') {
     return <Navigate to="/" state={{ from: location.pathname }} replace />;
   }
@@ -619,6 +623,33 @@ function App({
                 }}
               />
               <CustomPackageGate
+                authReady={authReady}
+                currentUser={currentUser}
+                onAuthSuccess={(user) => {
+                  setCurrentUser(user);
+                  userStore.set(user);
+                }}
+              />
+              <Footer />
+            </>
+          } />
+
+          <Route path="/umrah-waitlist" element={
+            <>
+              <Seo
+                title="Join the Umrah Waiting List | UmrahMarket"
+                description="Be ready for the day Umrah reopens. Save your passport and budget for free, and UmrahMarket will message you by WhatsApp and email with packages for your budget."
+                canonical={`${SITE_ORIGIN}/umrah-waitlist`}
+              />
+              <Header
+                currentUser={currentUser}
+                onLogout={handleLogout}
+                onAuthSuccess={(user) => {
+                  setCurrentUser(user);
+                  userStore.set(user);
+                }}
+              />
+              <WaitlistGate
                 authReady={authReady}
                 currentUser={currentUser}
                 onAuthSuccess={(user) => {

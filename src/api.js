@@ -474,6 +474,12 @@ export const verifyPassportImage = (details, file) => {
   }).then((r) => r.data);
 };
 
+// Passports saved on the Umrah waiting list, to use in one tap while booking.
+export const getSavedPassports = (packageId, travelerIndex = 0) =>
+  request({ method: 'get', url: '/passport/saved', params: { packageId, travelerIndex } }).then((r) => r.data);
+export const useSavedPassport = (packageId, travelerIndex, savedId) =>
+  request({ method: 'post', url: '/passport/use-saved', data: { packageId, travelerIndex, savedId } }).then((r) => r.data);
+
 // Latest verification status for a single (user, package, traveler).
 export const getPassportStatus = (packageId, travelerIndex = 0) =>
   request({

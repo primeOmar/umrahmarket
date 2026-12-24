@@ -608,6 +608,15 @@ const HeroSection = ({ packages = [], loading, error, onRetry, toggleFavorite, f
             <p className="mt-2 text-sm sm:text-base text-gray-600 max-w-2xl mx-auto">
               Compare Umrah and Hajj packages from licensed, IATA-accredited travel agents with verified pricing, hotels, and inclusions in one place.
             </p>
+            <div className="mx-auto mt-5 flex max-w-2xl flex-col items-center gap-3 rounded-2xl bg-emerald-700 p-4 text-white sm:flex-row sm:justify-between sm:text-left">
+              <div>
+                <p className="font-semibold">Waiting for Umrah to reopen?</p>
+                <p className="text-sm text-emerald-50">Save your passport and budget now. We will message you when you can book.</p>
+              </div>
+              <button type="button" onClick={() => navigate('/umrah-waitlist')} className="w-full flex-shrink-0 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50 sm:w-auto">
+                Join the waiting list
+              </button>
+            </div>
           </div>
         </div>
       )}

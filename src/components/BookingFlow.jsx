@@ -229,7 +229,8 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
   const [paystackCardRegion, setPaystackCardRegion] = useState('local');
 
   // mpesa
-  const [phone,      setPhone]      = useState('');
+  // Starts with the Safaricom-style number we already have; they can change it.
+  const [phone,      setPhone]      = useState(() => String(user?.phone || '').replace(/\D/g, '').match(/^254([17]\d{8})$/)?.[1] || '');
   const [phoneErr,   setPhoneErr]   = useState('');
   const [checkoutId, setCheckoutId] = useState(null);
   const [pollCount,  setPollCount]  = useState(0);

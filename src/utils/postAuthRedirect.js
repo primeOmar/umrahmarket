@@ -20,6 +20,11 @@ export function setPostAuthRedirect(path) {
   } catch { /* storage unavailable — the redirect just won't happen */ }
 }
 
+/** They closed the sign-in window: a later, unrelated sign-in must not go there. */
+export function clearPostAuthRedirect() {
+  try { storage()?.removeItem(KEY); } catch { /* ignore */ }
+}
+
 export function peekPostAuthRedirect() {
   try {
     const raw = storage()?.getItem(KEY);

@@ -3,7 +3,7 @@ import {
   X, ShieldCheck, AlertCircle, AlertTriangle, CheckCircle2, Loader2,
   Camera, Upload, RefreshCw, ChevronLeft, FileWarning, ArrowRight,
 } from 'lucide-react';
-import { checkPassport, verifyPassportImage } from '../api';
+import { checkPassport, getSavedPassports, useSavedPassport as applySavedPassport, verifyPassportImage } from '../api';
 import {
   checkExpiryAgainstPackage, expiryReasonMessage, getTravelDate, fmtDate,
   MATCH_FIELD_LABELS, MIN_VALIDITY_MONTHS,
@@ -67,6 +67,27 @@ export default function PassportVerificationModal({
   const [result, setResult] = useState(initialState?.result || null);
   const [serverErr, setServerErr] = useState(initialState?.serverErr || '');
   const [autoAdvancing, setAutoAdvancing] = useState(false);
+
+  // Passports saved on the Umrah waiting list: one tap instead of typing.
+  const [savedPassports, setSavedPassports] = useState([]);
+  useEffect(() => {
+    if (mode !== 'booking') return undefined;
+    let alive = true;
+    getSavedPassports(pkg.id, travelerIndex).then((r) => { if (alive) setSavedPassports(r?.data || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [mode, pkg.id, travelerIndex]);
+  const chooseSaved = async (saved) => {
+    setSubmitting(true);
+    setServerErr('');
+    try {
+      const res = await applySavedPassport(pkg.id, travelerIndex, saved.id);
+      setResult(res);
+      if (res.canProceed) setStep(res.verified ? 'success' : 'review');
+      else { setRenewMsg(res.message); setStep('renew'); }
+    } catch (err) {
+      setServerErr(err.response?.data?.error || 'Could not use the saved passport. Please add it below.');
+    } finally { setSubmitting(false); }
+  };
 
   const travelDate = getTravelDate(pkg);
   const lastProgressRef = useRef(null);
@@ -316,6 +337,22 @@ export default function PassportVerificationModal({
           {/* ── STEP: details ── */}
           {step === 'details' && (
             <div className="space-y-3.5">
+              {savedPassports.length > 0 && (
+                <div className="space-y-2 border-b border-gray-100 pb-4">
+                  <p className="text-sm font-semibold text-gray-900">Use a saved passport</p>
+                  {savedPassports.map((p) => (
+                    <button key={p.id} type="button" onClick={() => chooseSaved(p)} disabled={submitting || !p.validForTrip}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl border-2 border-emerald-200 bg-emerald-50 px-4 py-3 text-left hover:border-emerald-500 disabled:border-gray-200 disabled:bg-gray-50 disabled:opacity-70">
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-gray-900">{p.name}</span>
+                        <span className="block text-xs text-gray-600">{p.validForTrip ? p.passportNumberMasked : 'Expires too soon for this trip'}</span>
+                      </span>
+                      {p.validForTrip && <ArrowRight className="h-4 w-4 flex-shrink-0 text-emerald-700" />}
+                    </button>
+                  ))}
+                  <p className="text-xs text-gray-500">Or enter a different passport below.</p>
+                </div>
+              )}
               <Field label="Surname (as in passport)" error={errors.surname}>
                 <input className={inputCls(errors.surname)} value={form.surname}
                   onChange={(e) => setForm({ ...form, surname: e.target.value })} placeholder="e.g. OMAR" />

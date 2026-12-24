@@ -5,7 +5,7 @@ import {
   Download, RefreshCw, CheckCircle, XCircle, Loader, AlertTriangle,
   Eye, EyeOff, Lock, MapPin, BookOpen, ExternalLink,
   HelpCircle, Flag, MessagesSquare,ChartNoAxesCombined,
-  Mail, Send, CheckSquare, Square, Newspaper, CreditCard, ShieldCheck, ClipboardList
+  Mail, Send, CheckSquare, Square, Newspaper, CreditCard, ShieldCheck, Clock, ClipboardList
 } from 'lucide-react';
 import KshIcon from '../savings/KshIcon';
 import SavingsAdminTab from '../savings/SavingsAdminTab';
@@ -20,6 +20,7 @@ import PublicChatTab, { usePublicChatUnread } from '../publicchat/PublicChatTab'
 import ComplaintsTab from '../complains/ComplaintsTab'
 import FaqsTab from '../faq/FaqsTab';
 import PassportsReviewTab, { usePassportReviewCount } from './superadmin/PassportsReviewTab';
+import WaitlistAdminTab from '../waitlist/WaitlistAdminTab';
 import CustomRequestsAdminTab, { useNewCustomRequestCount } from './superadmin/CustomRequestsAdminTab';
 import AgentShopTraffic from '../visits/AgentShopTraffic'
 import BlogTab from '../agent/blog/BlogTab';
@@ -280,7 +281,7 @@ export const SuperAdminDashboard = () => {
   const [activeTab, setActiveTab] = useState(() => {
     if (typeof window === 'undefined') return 'overview';
     const t = new URLSearchParams(window.location.search).get('tab');
-    return ['customrequests', 'passports'].includes(t) ? t : 'overview';
+    return ['customrequests', 'passports', 'waitlist'].includes(t) ? t : 'overview';
   });
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -767,6 +768,7 @@ const navItems = [
   { id: 'packages',   label: 'Packages',     icon: Package,        count: packagesToReviewCount },
   { id: 'passports',  label: 'Passports',    icon: ShieldCheck,    count: passportsToReviewCount },
   { id: 'customrequests', label: 'Custom Requests', icon: ClipboardList, count: newCustomRequestsCount },
+  { id: 'waitlist', label: 'Umrah Waiting List', icon: Clock },
   { id: 'resources',  label: 'Resources',    icon: BookOpen },
   { id: 'faqs',       label: 'FAQs',         icon: HelpCircle },
   { id: 'blog',       label: 'Blog',         icon: Newspaper },
@@ -925,6 +927,7 @@ const navItems = [
              {activeTab === 'faqs'       && <FaqsTab />}
              {activeTab === 'passports'  && <PassportsReviewTab />}
              {activeTab === 'customrequests' && <CustomRequestsAdminTab />}
+             {activeTab === 'waitlist' && <WaitlistAdminTab />}
              {activeTab === 'blog'       && <BlogTab />}
                 {activeTab === 'visits'       && <AgentShopTraffic />}
                     {activeTab === 'complaints' && <ComplaintsTab />}

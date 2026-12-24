@@ -27,6 +27,7 @@ const FIXED_ROUTES = [
   { path: '/guidance',    changefreq: 'monthly', priority: '0.7' },
   { path: '/faq',         changefreq: 'weekly',  priority: '0.7' },
   { path: '/lipa-mdogo-mdogo', changefreq: 'monthly', priority: '0.8' },
+  { path: '/umrah-waitlist', changefreq: 'monthly', priority: '0.8' },
   { path: '/experiences', changefreq: 'monthly', priority: '0.6' },
   { path: '/verified',    changefreq: 'monthly', priority: '0.6' },
 ];

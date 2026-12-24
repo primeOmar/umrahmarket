@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, XCircle, Loader2, Mail } from 'lucide-react';
-import { verifyEmail, tokenStore, userStore } from '../api';
+import { resendVerificationEmail, verifyEmail, tokenStore, userStore } from '../api';
+import { WAITLIST_TAB } from '../waitlist/waitlistApi';
 
 // Route this at /verify-email (already referenced by the confirmation
 // email link and by AuthModal's post-registration copy).
@@ -9,10 +10,19 @@ const VerifyEmailPage = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
+  const fromWaitlist = searchParams.get('next') === 'waitlist'; // the Umrah waiting list email
 
   const [status, setStatus] = useState('verifying'); // verifying | success | error
   const [message, setMessage] = useState('');
   const ranOnce = useRef(false);
+  // A link that expired: ask for a new one right here.
+  const [email, setEmail] = useState('');
+  const [resend, setResend] = useState('idle'); // idle | sending | sent | failed
+  const sendNewLink = async (e) => {
+    e.preventDefault();
+    setResend('sending');
+    try { await resendVerificationEmail(email.trim()); setResend('sent'); } catch { setResend('failed'); }
+  };
 
   // Where to send the user once they hit "Continue" — derived from the
   // role the backend now returns alongside the verification result. Falls
@@ -22,7 +32,7 @@ const VerifyEmailPage = () => {
 
   const resolveDashboardPath = (role) => {
     if (role === 'agent') return '/agent/dashboard';
-    if (role === 'client') return '/client/dashboard';
+    if (role === 'client') return fromWaitlist ? WAITLIST_TAB : '/client/dashboard';
     return '/';
   };
 
@@ -138,7 +148,20 @@ const VerifyEmailPage = () => {
         {status === 'error' && (
           <>
             <h1 className="text-lg font-bold text-gray-900 mb-1">Couldn't confirm email</h1>
-            <p className="text-sm text-gray-500 mb-6">{message}</p>
+            <p className="text-sm text-gray-500 mb-4">{message}</p>
+            {resend === 'sent' ? (
+              <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">If that email has an account to confirm, a new link is on its way. Check your spam folder too.</p>
+            ) : (
+              <form onSubmit={sendNewLink} className="mb-4 space-y-2 text-left">
+                <label htmlFor="resend-email" className="block text-sm font-medium text-gray-800">Your email</label>
+                <input id="resend-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email"
+                  className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <button type="submit" disabled={resend === 'sending'} className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
+                  {resend === 'sending' ? 'Sending…' : 'Send me a new link'}
+                </button>
+                {resend === 'failed' && <p role="alert" className="text-sm text-red-600">We could not send it. Please try again in a minute.</p>}
+              </form>
+            )}
             <button
               onClick={() => navigate('/', { replace: true })}
               className="w-full py-2.5 rounded-xl border border-gray-200 text-gray-700 font-semibold text-sm hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
