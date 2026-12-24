@@ -41,6 +41,7 @@ const RequestCard = ({ r, onChanged, linked = false }) => {
           <p className="text-sm font-semibold text-gray-900">
             Request #{r.ref}
             {r.my_status === 'new' && !closed && <span className="ml-2 text-[10px] bg-blue-600 text-white px-2 py-0.5 rounded-full">NEW</span>}
+            {r.edited_at && <span className="ml-2 text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Edited by client</span>}
             {r.my_status === 'responded' && <span className="ml-2 text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">Offer sent</span>}
             {r.my_status === 'declined' && <span className="ml-2 text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">Declined</span>}
             {closed && r.request_status !== 'accepted' && <span className="ml-2 text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">Closed</span>}
@@ -70,6 +71,9 @@ const RequestCard = ({ r, onChanged, linked = false }) => {
             <p className="text-sm text-gray-500">The client left details open — propose what you think suits them best.</p>
           )}
 
+          {r.edited_at && r.my_status === 'responded' && !r.client_decision && Date.parse(r.responded_at) < Date.parse(r.edited_at) && (
+            <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">The client changed this request on {new Date(r.edited_at).toLocaleString()}, after your offer. Check the details above and update your offer if needed.</p>
+          )}
           {!closed && r.my_status !== 'declined' && !r.client_decision && <OfferEditor r={r} onChanged={onChanged} />}
           {r.client_decision === 'accepted' && <p className="text-sm font-semibold text-emerald-700">The client accepted your offer 🎉{r.my_package_id ? '' : ' — link a package or contact them to proceed.'}</p>}
           {r.client_decision === 'declined' && <p className="text-sm text-gray-500">The client declined this offer.</p>}
@@ -84,17 +88,25 @@ const CustomRequestsTab = ({ onUnreadChange }) => {
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [approved, setApproved] = useState(true);
 
-  const load = useCallback(async () => {
+  // quiet: background refresh. A failure keeps the list (and any offer being typed).
+  const load = useCallback(async ({ quiet = false } = {}) => {
     try {
       const res = await getIncomingRequests();
-      setList(res.requests ?? []); setError('');
+      setList(res.requests ?? []); setApproved(res.approved !== false); setError('');
       onUnreadChange?.(res.unread ?? 0);
-    } catch (e) { setError(e?.response?.data?.message || e.message || 'Failed to load requests.'); }
+    } catch (e) { if (!quiet) setError(e?.response?.data?.message || e.message || 'Failed to load requests.'); }
     finally { setLoading(false); }
   }, [onUnreadChange]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const refresh = () => { if (document.visibilityState === 'visible') load({ quiet: true }); };
+    const t = setInterval(refresh, 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', refresh); };
+  }, [load]);
 
   return (
     <div className="space-y-4 pb-24 md:pb-6">
@@ -103,15 +115,18 @@ const CustomRequestsTab = ({ onUnreadChange }) => {
           <h2 className="text-2xl font-bold text-gray-900">Custom Requests</h2>
           <p className="text-sm text-gray-500">Clients asking for a package that isn't listed. Client identity stays private; your offer goes to their dashboard.</p>
         </div>
-        <button onClick={load} className="p-2 border border-gray-200 rounded-xl text-gray-500 hover:bg-gray-50"><RefreshCw className="h-4 w-4" /></button>
+        <button onClick={() => load()} aria-label="Refresh" className="p-2 border border-gray-200 rounded-xl text-gray-500 hover:bg-gray-50"><RefreshCw className="h-4 w-4" /></button>
       </div>
+      {!loading && !error && !approved && (
+        <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">Your agency is not verified yet. New custom requests will show here once your documents are approved.</p>
+      )}
       {loading ? <div className="py-16 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-gray-400" /></div>
         : error ? <p className="text-sm text-red-600 bg-red-50 rounded-lg p-3">{error}</p>
         : list.length === 0 ? <div className="py-16 text-center text-gray-400"><Inbox className="h-10 w-10 mx-auto mb-2" />No requests yet</div>
         : (
           <>
             {focusRef && !list.some((r) => r.ref === focusRef) && (
-              <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">Request #{focusRef} is not in your list. It may have been closed, or it was sent to other agents.</p>
+              <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">Request #{focusRef} is not in your list. The client may have accepted another offer or booked a package, or it was sent to other agents.</p>
             )}
             {list.map((r) => <RequestCard key={r.recipient_id} r={r} onChanged={load} linked={r.ref === focusRef} />)}
           </>

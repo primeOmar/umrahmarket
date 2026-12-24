@@ -4,8 +4,8 @@ export const getInquiryAgents = async () => (await request({ method: 'get', url:
 export const createCustomRequest = async (payload) =>
   (await request({ method: 'post', url: '/inquiries', data: payload })).data;
 export const getMyCustomRequests = async () => (await request({ method: 'get', url: '/inquiries/mine' })).data;
-export const closeCustomRequest = async (id) =>
-  (await request({ method: 'post', url: `/inquiries/${id}/close` })).data;
+export const updateCustomRequest = async (id, payload) =>
+  (await request({ method: 'put', url: `/inquiries/${id}`, data: payload })).data;
 
 export const getIncomingRequests = async () => (await request({ method: 'get', url: '/inquiries/agent/incoming' })).data;
 export const getIncomingUnreadCount = async () =>
