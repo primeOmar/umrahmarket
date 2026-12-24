@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, Loader2, Send, Users, CheckCircle2, X, Search, MessageSquare, Pencil, Eye } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   getInquiryAgents, createCustomRequest, getMyCustomRequests, updateCustomRequest, decideOffer,
 } from './agent/packages/services/inquiriesApi';
+import { offerPricing, usd } from '../utils/offerPricing';
 
 const GROUPS = [
   { v: 'family', l: 'Family' }, { v: 'friends', l: 'Friends' }, { v: 'couple', l: 'Couple' },
@@ -291,6 +292,7 @@ const CustomPackageRequest = ({ darkMode }) => {
               </div>
               {r.responses.map((o) => {
                 const of = o.offer || {};
+                const pricing = offerPricing(r.details, { ...of, adult_price: of.adult_price ?? o.price });
                 const decided = o.client_decision;
                 return (
                 <div key={o.id} className={`rounded-xl p-3 text-sm space-y-2 ${darkMode ? 'bg-gray-800' : 'bg-emerald-50'}`}>
@@ -308,9 +310,27 @@ const CustomPackageRequest = ({ darkMode }) => {
                     <p className="text-xs">🏨 {[of.makkah_hotel && `Makkah: ${of.makkah_hotel}${of.makkah_stars ? ` (${of.makkah_stars}★)` : ''}`,
                       of.madinah_hotel && `Madinah: ${of.madinah_hotel}${of.madinah_stars ? ` (${of.madinah_stars}★)` : ''}`].filter(Boolean).join(' · ')}</p>
                   )}
-                  {(of.child_price || of.infant_price) && (
-                    <p className="text-xs">{[of.child_price && `Child $${Number(of.child_price).toLocaleString()}`, of.infant_price && `Infant $${Number(of.infant_price).toLocaleString()}`].filter(Boolean).join(' · ')}</p>
+                  {of.package_name && <p className="text-xs font-semibold">{of.package_name}</p>}
+                  {of.package_price?.adult > of.adult_price && (
+                    <p className="text-xs"><span className="rounded-full bg-emerald-600 px-2 py-0.5 font-semibold text-white">Offer price for you</span> <s className={muted}>{usd(of.package_price.adult)}</s> <b>{usd(of.adult_price)}</b> per adult</p>
                   )}
+                  {pricing.rows.length > 0 && (
+                    <div className={`rounded-lg p-2 text-xs space-y-1 ${darkMode ? 'bg-gray-900' : 'bg-white'}`}>
+                      {pricing.rows.map((p) => (
+                        <div key={p.key} className="flex justify-between gap-3">
+                          <span className={muted}>{p.count > 0 ? `${p.count} ${p.label}${p.price != null ? ` × ${usd(p.price)}` : ''}` : p.one}</span>
+                          <span>{p.price == null ? 'Price not given, ask the agent' : p.count > 0 ? usd(p.amount) : `${usd(p.price)} each`}</span>
+                        </div>
+                      ))}
+                      {pricing.total != null && (
+                        <div className={`flex justify-between gap-3 border-t pt-1 font-bold ${darkMode ? 'border-gray-700' : 'border-gray-100'}`}>
+                          <span>Total for {pricing.travellers} traveller{pricing.travellers === 1 ? '' : 's'}</span><span>{usd(pricing.total)}</span>
+                        </div>
+                      )}
+                      {r.status === 'open' && !decided && <p className={muted}>Travelling with more people? Use Edit request to add adults, children or infants, and this total updates.</p>}
+                    </div>
+                  )}
+                  {o.package_id && <Link to={`/package/${o.package_id}`} className="inline-block text-xs font-semibold text-emerald-600 hover:underline">View full package details</Link>}
                   {of.inclusions?.length > 0 && <p className="text-xs"><b>Included:</b> {of.inclusions.join(', ')}</p>}
                   {of.exclusions?.length > 0 && <p className="text-xs"><b>Not included:</b> {of.exclusions.join(', ')}</p>}
                   {o.message && <p className="whitespace-pre-wrap"><MessageSquare className="h-3 w-3 inline mr-1 text-gray-400" />{o.message}</p>}

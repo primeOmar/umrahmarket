@@ -11,6 +11,7 @@ import {
 import toast from 'react-hot-toast';
 import { formatDistanceToNow } from 'date-fns';
 import { superadminFetch } from './superadminFetch';
+import { offerPricing } from '../../utils/offerPricing';
 
 const api = (path, options) => superadminFetch(`/superadmin/custom-requests${path}`, options);
 
@@ -101,13 +102,17 @@ const ROUTE_LABEL = { makkah: 'Makkah only', makkah_madinah: 'Makkah & Madinah',
 const hotel = (name, stars) => [name, stars && `${stars}★`].filter(Boolean).join(' ') || null;
 
 /** Everything the agent put in the offer, as the client sees it. */
-function OfferDetails({ x }) {
+function OfferDetails({ x, details }) {
   const o = x.offer && typeof x.offer === 'object' ? x.offer : {};
   const cur = o.currency || 'USD';
+  const pricing = offerPricing(details, { ...o, adult_price: o.adult_price ?? x.price });
   const rows = [
+    ['Offer type', o.package_price ? `Offer price for this client (package price ${money(o.package_price.adult, cur)})`
+      : o.private_package ? 'Custom package, private to this client' : x.packageId ? "Agent's own package at its price" : 'Custom package, not bookable yet'],
     ['Adult price', money(o.adult_price ?? x.price, cur)],
     ['Child price', money(o.child_price, cur)],
     ['Infant price', money(o.infant_price, cur)],
+    ['Group total', pricing.total != null ? `${money(pricing.total, cur)} for ${pricing.travellers} traveller${pricing.travellers === 1 ? '' : 's'}` : null],
     ['Route', ROUTE_LABEL[o.route]],
     ['Dates', [o.departure_date, o.return_date].filter(Boolean).join(' → ')],
     ['Nights', o.nights],
@@ -251,13 +256,13 @@ function AgentRow({ x, request }) {
         {links.tel && <a href={links.tel} className={icon} title={`Call ${x.agentPhone}`} aria-label="Call agent"><Phone className="h-3.5 w-3.5 text-gray-600" /></a>}
         {links.mail && <a href={links.mail} className={icon} title={`Email ${x.agentEmail}`} aria-label="Email agent"><Mail className="h-3.5 w-3.5 text-gray-600" /></a>}
       </div>
-      {reply && showOffer && <div className="mt-2 space-y-2"><ClientReach x={reply} /><OfferDetails x={reply} /></div>}
+      {reply && showOffer && <div className="mt-2 space-y-2"><ClientReach x={reply} /><OfferDetails x={reply} details={request.details} /></div>}
     </li>
   );
 }
 
 // One agent's offer: price and client status up front, the full offer on demand.
-function OfferCard({ x }) {
+function OfferCard({ x, details }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="space-y-2 rounded-xl border border-gray-100 p-3">
@@ -277,7 +282,7 @@ function OfferCard({ x }) {
         className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline">
         {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}{open ? 'Hide full offer' : 'See full offer'}
       </button>
-      {open && <OfferDetails x={x} />}
+      {open && <OfferDetails x={x} details={details} />}
     </li>
   );
 }
@@ -384,7 +389,7 @@ function RequestCard({ r, isNew }) {
       {offers.length > 0 && (
         <div className="mt-3">
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Offers</p>
-          <ul className="space-y-2">{offers.map((x) => <OfferCard key={x.id} x={x} />)}</ul>
+          <ul className="space-y-2">{offers.map((x) => <OfferCard key={x.id} x={x} details={r.details} />)}</ul>
         </div>
       )}
 

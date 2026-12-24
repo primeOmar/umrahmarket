@@ -31,6 +31,7 @@ import EmailVerificationBanner from './EmailVerificationBanner';
 import { isEmailVerified } from '../utils/emailVerification';
 import { createPackagePath } from '../utils/packageSeo';
 import CustomPackageRequest from './CustomPackageRequest';
+import { getPackageById } from './agent/packages/services/packagesApi';
 import PaymentPlansTab from '../paymentPlans/PaymentPlansTab';
 import MyPassportsPanel from '../passport/MyPassportsPanel';
 import NotificationsBell from '../notifications/NotificationsBell';
@@ -2031,15 +2032,18 @@ const ClientDashboard = ({ user, onLogout }) => {
   useEffect(() => {
     if (resumeAttemptedRef.current) return;
     if (!user?.id || bookingPkg) return;
-    if (!availablePackages?.length) return; // wait for packages before deciding — but don't mark "attempted" yet
+    if (packagesLoading) return; // wait for packages before deciding — but don't mark "attempted" yet
     resumeAttemptedRef.current = true;       // one decision per mount, whatever the outcome
     const pending = readPendingBookingFlow(user.id);
     if (!pending?.packageId) return;
-    const pendingPkg = availablePackages.find((candidate) => String(candidate.id) === String(pending.packageId));
-    if (!pendingPkg) return;
+    const pendingPkg = availablePackages?.find((candidate) => String(candidate.id) === String(pending.packageId));
+    if (!pendingPkg) {
+      getPackageById(pending.packageId).then((res) => handleBookPackage(normalise(res.package))).catch(() => {});
+      return;
+    }
     showToast(`We found your unfinished booking for ${pending.packageTitle || 'this package'}. Continuing from where you left off.`, 'info');
     handleBookPackage(pendingPkg);
-  }, [availablePackages, bookingPkg, handleBookPackage, showToast, user?.id]);
+  }, [availablePackages, packagesLoading, bookingPkg, handleBookPackage, showToast, user?.id]);
 
   // ── Deep-link: HeroSection's "Book Now" sends guests here as
   // /client/dashboard?bookPackage=<id> once they're logged in. Open the
@@ -2048,7 +2052,7 @@ const ClientDashboard = ({ user, onLogout }) => {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const pkgId = params.get('bookPackage');
-    if (!pkgId || packagesLoading || !availablePackages?.length) return;
+    if (!pkgId || packagesLoading) return;
     const readCount = (key) => {
       const n = Number(params.get(key));
       return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
@@ -2066,7 +2070,10 @@ const ClientDashboard = ({ user, onLogout }) => {
     if (pkg) {
       handleBookPackage(pkg, { initialTravelers });
     } else {
-      showToast('That package could not be found.', 'error');
+      // Private custom-offer packages are never in the public list.
+      getPackageById(pkgId)
+        .then((res) => handleBookPackage(normalise(res.package), { initialTravelers }))
+        .catch(() => showToast('That package could not be found.', 'error'));
     }
   }, [location.search, packagesLoading, availablePackages]); // eslint-disable-line react-hooks/exhaustive-deps
 
