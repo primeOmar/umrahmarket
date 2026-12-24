@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Send } from 'lucide-react';
+import { CheckCircle2, Loader2, Send } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { INCLUSION_OPTIONS, EXCLUSION_OPTIONS, OptionGrid } from '../creation/CreatePackageModal';
 import { getAgentPackages } from '../services/packagesApi';
 import { respondToRequest } from '../services/inquiriesApi';
@@ -42,7 +43,10 @@ const OfferEditor = ({ r, onChanged }) => {
   const [pkgs, setPkgs] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
+  const [sent, setSent] = useState(''); // confirmation, until the agent changes something
+  const change = (patch) => { setSent(''); setF((p) => ({ ...p, ...patch })); };
+  const set = (k) => (e) => change({ [k]: e.target.value });
+  const answered = r.my_status === 'responded';
   const hasMadinah = f.route !== 'makkah';
 
   useEffect(() => {
@@ -55,7 +59,7 @@ const OfferEditor = ({ r, onChanged }) => {
     ? Math.round((new Date(f.return_date) - new Date(f.departure_date)) / 86400000) : null;
 
   const send = async (decline) => {
-    setBusy(true); setErr('');
+    setBusy(true); setErr(''); setSent('');
     try {
       const nights = nightsFromDates > 0 ? nightsFromDates : f.nights;
       await respondToRequest(r.recipient_id, decline ? { decline: true } : {
@@ -69,15 +73,28 @@ const OfferEditor = ({ r, onChanged }) => {
           inclusions: f.inclusions, exclusions: f.exclusions,
         },
       });
+      const text = decline ? `You passed on request #${r.ref}.`
+        : answered ? 'Your updated offer has been sent to the client.' : 'Your offer has been sent to the client.';
+      toast.success(text);
+      if (!decline) setSent(text);
       onChanged();
-    } catch (e) { setErr(e?.response?.data?.message || e.message || 'Failed.'); }
+    } catch (e) {
+      const text = e?.response?.data?.message || e.message || 'Something went wrong.';
+      setErr(decline ? text : `Your offer was not sent. ${text}`);
+    }
     finally { setBusy(false); }
   };
 
   return (
     <div className="space-y-4 pt-2 border-t border-gray-100">
-      <p className="text-sm font-semibold text-gray-800">{r.my_status === 'responded' ? 'Edit your offer' : 'Build your offer'}</p>
-      <p className="text-xs text-gray-500">Pre-filled from the client's request — change anything to fit what you can provide.</p>
+      {answered && (
+        <p className="flex items-start gap-2 text-sm text-emerald-800 bg-emerald-50 rounded-lg p-3">
+          <CheckCircle2 className="h-4 w-4 mt-0.5 flex-shrink-0" />
+          <span>You sent this offer{r.responded_at ? ` on ${new Date(r.responded_at).toLocaleString()}` : ''}. The client can see it in their dashboard.</span>
+        </p>
+      )}
+      <p className="text-sm font-semibold text-gray-800">{answered ? 'Edit your offer' : 'Build your offer'}</p>
+      <p className="text-xs text-gray-500">{answered ? 'To change it, edit the details below and press Update offer.' : "Pre-filled from the client's request — change anything to fit what you can provide."}</p>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="col-span-2"><Label>Route</Label>
@@ -113,8 +130,8 @@ const OfferEditor = ({ r, onChanged }) => {
         </div>
       </div>
 
-      <div><Label>Inclusions</Label><OptionGrid options={INCLUSION_OPTIONS} selected={f.inclusions} onChange={(v) => setF((p) => ({ ...p, inclusions: v }))} color="green" /></div>
-      <div><Label>Exclusions</Label><OptionGrid options={EXCLUSION_OPTIONS} selected={f.exclusions} onChange={(v) => setF((p) => ({ ...p, exclusions: v }))} color="red" /></div>
+      <div><Label>Inclusions</Label><OptionGrid options={INCLUSION_OPTIONS} selected={f.inclusions} onChange={(v) => change({ inclusions: v })} color="green" /></div>
+      <div><Label>Exclusions</Label><OptionGrid options={EXCLUSION_OPTIONS} selected={f.exclusions} onChange={(v) => change({ exclusions: v })} color="red" /></div>
 
       <div>
         <Label>Link one of your packages (lets the client book directly after accepting)</Label>
@@ -132,13 +149,15 @@ const OfferEditor = ({ r, onChanged }) => {
         <button onClick={() => send(false)} disabled={busy || !(Number(f.adult_price) > 0)}
           className="flex items-center space-x-1 px-4 py-2 bg-blue-600 text-white text-sm rounded-lg disabled:opacity-50">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          <span>{r.my_status === 'responded' ? 'Update offer' : 'Send offer'}</span>
+          <span>{busy ? 'Sending…' : answered ? 'Update offer' : 'Send offer'}</span>
         </button>
-        {r.my_status !== 'responded' && (
+        {!answered && (
           <button onClick={() => send(true)} disabled={busy} className="px-3 py-2 text-sm text-gray-500 hover:bg-gray-100 rounded-lg">Not for me</button>
         )}
       </div>
-      {err && <p className="text-xs text-red-600">{err}</p>}
+      {!(Number(f.adult_price) > 0) && <p className="text-xs text-gray-500">Add an adult price to send your offer.</p>}
+      {sent && <p role="status" className="flex items-center gap-2 text-sm font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4 flex-shrink-0" />{sent}</p>}
+      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
     </div>
   );
 };

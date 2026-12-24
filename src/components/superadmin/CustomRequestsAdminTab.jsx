@@ -5,7 +5,7 @@
 // API: /api/superadmin/custom-requests (routes/customRequestsAdmin.routes.js)
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, BellRing, CheckCircle, ChevronDown, ChevronUp, ClipboardList, Copy, Inbox,
+  AlertTriangle, BellRing, CheckCircle, ChevronDown, ChevronUp, ClipboardList, Copy, Eye, EyeOff, Inbox,
   Loader, Mail, MessageCircle, Phone, RefreshCw, Search, Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -97,22 +97,67 @@ function ClientBlock({ client }) {
   );
 }
 
-function OfferSummary({ offer }) {
-  if (!offer || typeof offer !== 'object') return null;
-  const prices = [
-    offer.adult_price && `Adult ${money(offer.adult_price, offer.currency)}`,
-    offer.child_price && `Child ${money(offer.child_price, offer.currency)}`,
-    offer.infant_price && `Infant ${money(offer.infant_price, offer.currency)}`,
-  ].filter(Boolean).join(' · ');
-  const hotels = [offer.makkah_hotel && `Makkah: ${offer.makkah_hotel}`, offer.madinah_hotel && `Madinah: ${offer.madinah_hotel}`].filter(Boolean).join(' · ');
-  const dates = [offer.departure_date, offer.return_date].filter(Boolean).join(' → ');
+const ROUTE_LABEL = { makkah: 'Makkah only', makkah_madinah: 'Makkah & Madinah', makkah_madinah_jeddah: 'Makkah, Madinah & Jeddah' };
+const hotel = (name, stars) => [name, stars && `${stars}★`].filter(Boolean).join(' ') || null;
+
+/** Everything the agent put in the offer, as the client sees it. */
+function OfferDetails({ x }) {
+  const o = x.offer && typeof x.offer === 'object' ? x.offer : {};
+  const cur = o.currency || 'USD';
+  const rows = [
+    ['Adult price', money(o.adult_price ?? x.price, cur)],
+    ['Child price', money(o.child_price, cur)],
+    ['Infant price', money(o.infant_price, cur)],
+    ['Route', ROUTE_LABEL[o.route]],
+    ['Dates', [o.departure_date, o.return_date].filter(Boolean).join(' → ')],
+    ['Nights', o.nights],
+    ['Makkah hotel', hotel(o.makkah_hotel, o.makkah_stars)],
+    ['Madinah hotel', hotel(o.madinah_hotel, o.madinah_stars)],
+    ['Included', o.inclusions?.join(', ')],
+    ['Not included', o.exclusions?.join(', ')],
+    ['Package', x.packageId ? x.packageName || 'Linked package' : null],
+    ['Message', x.message],
+  ].filter(([, v]) => v);
   return (
-    <div className="mt-1 space-y-0.5 text-xs text-gray-600">
-      {prices && <p>{prices}</p>}
-      {hotels && <p>{hotels}</p>}
-      {(dates || offer.nights) && <p>{dates}{offer.nights ? `${dates ? ' · ' : ''}${offer.nights} nights` : ''}</p>}
-      {offer.inclusions?.length > 0 && <p><span className="text-gray-400">Includes:</span> {offer.inclusions.join(', ')}</p>}
-      {offer.exclusions?.length > 0 && <p><span className="text-gray-400">Excludes:</span> {offer.exclusions.join(', ')}</p>}
+    <dl className="divide-y divide-gray-100 rounded-xl border border-gray-100 bg-white">
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex gap-3 px-3 py-2 text-sm">
+          <dt className="w-24 flex-shrink-0 text-gray-400">{k}</dt>
+          <dd className="min-w-0 whitespace-pre-wrap break-words text-gray-800">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const WA_WORD = { failed: 'failed', undelivered: 'failed', read: 'read', delivered: 'delivered', sent: 'sent' };
+const NO_WA = {
+  guest: 'Guest without an account',
+  no_phone: 'WhatsApp not sent: the client has no phone number',
+  template: 'WhatsApp not sent: the reply template is not live',
+  not_sent: 'No WhatsApp to the client on record',
+  unknown: 'WhatsApp status could not be loaded',
+};
+
+/** Has the client opened this offer, and did our WhatsApp about it reach them? */
+function ClientReach({ x }) {
+  const v = x.clientView;
+  const w = x.clientWhatsapp;
+  const word = w && (WA_WORD[w.status] || 'on its way');
+  return (
+    <div className="space-y-1 text-xs">
+      {v?.state === 'viewed' && <p className="flex items-center gap-1.5 text-emerald-700" title={fullDate(v.at)}><Eye className="h-3.5 w-3.5 flex-shrink-0" />Client viewed the offer{v.at ? ` ${ago(v.at)}` : ''}</p>}
+      {v?.state === 'earlier' && <p className="flex items-center gap-1.5 text-amber-700" title={fullDate(v.at)}><Eye className="h-3.5 w-3.5 flex-shrink-0" />Client last looked {ago(v.at)}, before the agent updated this offer</p>}
+      {v?.state === 'not_viewed' && <p className="flex items-center gap-1.5 text-amber-700"><EyeOff className="h-3.5 w-3.5 flex-shrink-0" />Client has not viewed the offer yet</p>}
+      {v?.state === 'unknown' && <p className="flex items-center gap-1.5 text-gray-500"><EyeOff className="h-3.5 w-3.5 flex-shrink-0" />View tracking is not set up yet</p>}
+      {w && (w.status === 'none'
+        ? <p className={`flex items-center gap-1.5 ${w.reason === 'no_phone' || w.reason === 'template' ? 'text-red-600' : 'text-gray-500'}`}><MessageCircle className="h-3.5 w-3.5 flex-shrink-0" />{NO_WA[w.reason] || NO_WA.unknown}</p>
+        : (
+          <p className={`flex items-center gap-1.5 ${WA_TONE[w.status] || 'text-gray-500'}`} title={fullDate(w.sentAt)}>
+            <MessageCircle className="h-3.5 w-3.5 flex-shrink-0" />
+            <span>WhatsApp to client {word}, {ago(w.sentAt)}{w.count > 1 ? ` (${w.count} sent)` : ''}{word === 'failed' && w.error ? `: ${w.error}` : ''}</span>
+          </p>
+        ))}
     </div>
   );
 }
@@ -146,6 +191,8 @@ function agentLinks(x, request) {
 }
 
 function AgentRow({ x, request }) {
+  const [showOffer, setShowOffer] = useState(false);
+  const reply = request.responses.find((o) => o.id === x.id && o.status === 'responded');
   const [sending, setSending] = useState(false);
   const [wa, setWa] = useState(x.whatsapp);
   const [label, tone] = RECIPIENT_STATUS[x.status] || RECIPIENT_STATUS.new;
@@ -183,6 +230,12 @@ function AgentRow({ x, request }) {
         </div>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {reply && (
+          <button type="button" onClick={() => setShowOffer((v) => !v)} aria-expanded={showOffer}
+            className="inline-flex items-center gap-1 rounded-lg bg-gray-900 px-2 py-1 text-[11px] font-semibold text-white hover:bg-gray-700">
+            <Eye className="h-3 w-3" /> {showOffer ? 'Hide offer' : 'View offer'}
+          </button>
+        )}
         {links.wa && (
           <a href={links.wa} target="_blank" rel="noopener noreferrer" title="Chat on WhatsApp (opens your WhatsApp with a message ready)"
             className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
@@ -198,6 +251,33 @@ function AgentRow({ x, request }) {
         {links.tel && <a href={links.tel} className={icon} title={`Call ${x.agentPhone}`} aria-label="Call agent"><Phone className="h-3.5 w-3.5 text-gray-600" /></a>}
         {links.mail && <a href={links.mail} className={icon} title={`Email ${x.agentEmail}`} aria-label="Email agent"><Mail className="h-3.5 w-3.5 text-gray-600" /></a>}
       </div>
+      {reply && showOffer && <div className="mt-2 space-y-2"><ClientReach x={reply} /><OfferDetails x={reply} /></div>}
+    </li>
+  );
+}
+
+// One agent's offer: price and client status up front, the full offer on demand.
+function OfferCard({ x }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="space-y-2 rounded-xl border border-gray-100 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-gray-900">
+          {x.agentName}{x.agentNumber ? <span className="ml-1 text-xs font-normal text-gray-400">#{x.agentNumber}</span> : null}
+          <span className="ml-1 text-xs font-normal text-gray-400" title={fullDate(x.respondedAt)}>{ago(x.respondedAt)}</span>
+        </p>
+        <div className="flex items-center gap-1.5">
+          {x.clientDecision === 'accepted' && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white">Client accepted</span>}
+          {x.clientDecision === 'declined' && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] text-red-600">Client declined</span>}
+          {x.price != null && <span className="text-sm font-semibold text-gray-900">{money(x.price, x.offer?.currency)} <span className="text-[11px] font-normal text-gray-400">/ adult</span></span>}
+        </div>
+      </div>
+      <ClientReach x={x} />
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline">
+        {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}{open ? 'Hide full offer' : 'See full offer'}
+      </button>
+      {open && <OfferDetails x={x} />}
     </li>
   );
 }
@@ -253,6 +333,7 @@ function RequestCard({ r, isNew }) {
     catch (e) { toast.error(e.message); } finally { setResending(false); }
   };
 
+  const offers = r.responses.filter((x) => x.status === 'responded');
   const headline = r.detailRows.filter(([k]) => ['Travel month', 'Travellers', 'Budget'].includes(k)).map(([, v]) => v).join(' · ');
 
   return (
@@ -300,9 +381,16 @@ function RequestCard({ r, isNew }) {
         </div>
       )}
 
+      {offers.length > 0 && (
+        <div className="mt-3">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Offers</p>
+          <ul className="space-y-2">{offers.map((x) => <OfferCard key={x.id} x={x} />)}</ul>
+        </div>
+      )}
+
       <button type="button" onClick={() => setOpen((o) => !o)} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-emerald-700 hover:underline">
         {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-        {open ? 'Hide details' : `Show request details${r.responses.length ? ` and ${r.responses.length} repl${r.responses.length === 1 ? 'y' : 'ies'}` : ''}`}
+        {open ? 'Hide request details' : 'Show request details'}
       </button>
 
       {open && (
@@ -319,34 +407,6 @@ function RequestCard({ r, isNew }) {
                 ))}
               </dl>
             ) : <p className="text-sm text-gray-500">The client left the details open for agents to suggest.</p>}
-          </div>
-
-          <div>
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Agent replies</p>
-            {r.responses.length === 0 ? (
-              <p className="text-sm text-gray-500">No agent has replied yet.</p>
-            ) : (
-              <ul className="space-y-2">
-                {r.responses.map((x) => (
-                  <li key={x.id} className="rounded-xl border border-gray-100 p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-gray-900">
-                        {x.agentName}{x.agentNumber ? <span className="ml-1 text-xs font-normal text-gray-400">#{x.agentNumber}</span> : null}
-                      </p>
-                      <div className="flex items-center gap-1.5">
-                        {x.status === 'declined' && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600">Declined</span>}
-                        {x.clientDecision === 'accepted' && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white">Client accepted</span>}
-                        {x.clientDecision === 'declined' && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] text-red-600">Client declined</span>}
-                        {x.price != null && <span className="text-sm font-semibold text-gray-900">{money(x.price)}</span>}
-                      </div>
-                    </div>
-                    {x.message && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{x.message}</p>}
-                    <OfferSummary offer={x.offer} />
-                    <p className="mt-1 text-[11px] text-gray-400">{ago(x.respondedAt)}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
 
           <button type="button" onClick={resend} disabled={resending}
