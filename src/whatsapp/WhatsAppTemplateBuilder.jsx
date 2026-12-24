@@ -56,7 +56,7 @@ const EXAMPLES = [
     label: 'Agent reminder (manual)',
     def: {
       key: 'agent_price_update', description: 'Ask agents to update prices', audience: 'agent', category: 'UTILITY', kind: 'buttons',
-      body: 'Hello {name}, please review your package prices for {season} so pilgrims see the right amounts. It only takes a minute.',
+      body: 'Assalamu alaikum {name}, please review your package prices for {season} so pilgrims see the right amounts. It only takes a minute.',
       buttons: [{ title: 'My packages', url: '/agent/dashboard?tab=packages' }],
       samples: { name: 'Hassan', season: 'Ramadan 2027' },
     },
@@ -328,7 +328,7 @@ export default function WhatsAppTemplateBuilder({ waFetch, onSaved }) {
                     )}
                   </div>
                   <textarea ref={bodyRef} rows={4} value={form.body} onChange={(e) => set({ body: e.target.value })} maxLength={1024}
-                    placeholder={automatic ? 'Hello {name}, …' : 'Assalamu alaikum {name}, …'}
+                    placeholder="Assalamu alaikum {name}, …"
                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
                   <p className="mt-1 text-xs text-gray-500">
                     {automatic

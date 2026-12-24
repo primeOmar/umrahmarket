@@ -1,5 +1,7 @@
 import React from 'react';
 import { Globe } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { quotePublicPath } from '../utils/quoteRequest';
 import {
   getPackageEligibility, countryFlag, countryName, passportName, eligibilityLabel,
 } from '../utils/packageNationality';
@@ -51,6 +53,28 @@ export const NationalityNotice = ({ pkg, className = '' }) => {
             ))}
           </div>
         </div>
+      </div>
+    </div>
+  );
+};
+
+/** Tanzanian and Somali passports this package has no price for: ask its agent for one. */
+export const QuoteOption = ({ pkg, className = '' }) => {
+  if (!pkg) return null;
+  const elig = getPackageEligibility(pkg);
+  const missing = ['TZ', 'SO'].filter((c) => !elig[c]);
+  if (!missing.length) return null;
+  return (
+    <div className={`rounded-xl border border-amber-200 bg-amber-50 p-3 ${className}`}>
+      <p className="text-sm font-semibold text-amber-900">{missing.map(passportName).join(' or ')} passport?</p>
+      <p className="mt-0.5 text-xs text-amber-800">This package has no price for you yet. Ask the agent for your own quote.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {missing.map((c) => (
+          <Link key={c} to={quotePublicPath(pkg.id, c)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100">
+            <span aria-hidden="true">{countryFlag(c)}</span> Get a quote for {countryName(c)}
+          </Link>
+        ))}
       </div>
     </div>
   );

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Sparkles, LogIn, UserPlus, ShieldCheck, MessageSquare, CreditCard } from 'lucide-react';
 import AuthModal from './AuthModal';
+import { setPostAuthRedirect } from '../utils/postAuthRedirect';
+import { quoteDashboardPath } from '../utils/quoteRequest';
 
 const STEPS = [
   { icon: Sparkles, title: 'Describe your trip', text: 'Dates, group size, hotels and budget.' },
@@ -17,7 +19,13 @@ const STEPS = [
  */
 const CustomPackageGate = ({ authReady, currentUser, onAuthSuccess }) => {
   const navigate = useNavigate();
+  const params = new URLSearchParams(useLocation().search);
   const [showAuth, setShowAuth] = useState(false);
+  // ?quote=<package>: the request form opens for that package after sign-in,
+  // also when a new client confirms their email first.
+  const quote = params.get('quote');
+  const dest = quote ? quoteDashboardPath(quote, params.get('passport')) : '/client/dashboard?tab=custom';
+  const signIn = () => { if (quote) setPostAuthRedirect(dest); setShowAuth(true); };
 
   if (!authReady) {
     return (
@@ -28,7 +36,7 @@ const CustomPackageGate = ({ authReady, currentUser, onAuthSuccess }) => {
   }
 
   if (currentUser) {
-    return <Navigate to={currentUser.role === 'agent' ? '/agent/dashboard' : '/client/dashboard?tab=custom'} replace />;
+    return <Navigate to={currentUser.role === 'agent' ? '/agent/dashboard' : dest} replace />;
   }
 
   return (
@@ -55,11 +63,11 @@ const CustomPackageGate = ({ authReady, currentUser, onAuthSuccess }) => {
       </div>
 
       <div className="mt-6 flex flex-col sm:flex-row gap-3">
-        <button type="button" onClick={() => setShowAuth(true)}
+        <button type="button" onClick={signIn}
           className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 text-white font-medium hover:bg-emerald-700">
           <LogIn className="h-4 w-4" /> Sign in to continue
         </button>
-        <button type="button" onClick={() => setShowAuth(true)}
+        <button type="button" onClick={signIn}
           className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-emerald-200 text-emerald-700 font-medium hover:bg-emerald-50">
           <UserPlus className="h-4 w-4" /> Create a free account
         </button>
@@ -75,7 +83,7 @@ const CustomPackageGate = ({ authReady, currentUser, onAuthSuccess }) => {
             onAuthSuccess={(user) => {
               setShowAuth(false);
               onAuthSuccess?.(user);
-              navigate(user?.role === 'agent' ? '/agent/dashboard' : '/client/dashboard?tab=custom', { replace: true });
+              navigate(user?.role === 'agent' ? '/agent/dashboard' : dest, { replace: true });
             }}
           />
         </div>

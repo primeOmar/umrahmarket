@@ -17,21 +17,36 @@ const api = (path, options) => superadminFetch(`/superadmin/custom-requests${pat
 
 const SEEN_KEY = 'sa_custom_requests_seen_at';
 
-/** Open requests created since this superadmin last opened the tab (nav badge). */
+const isAfter = (d, t) => !!d && new Date(d).getTime() > t;
+const newReplies = (r, t) => (r.responses || []).filter((x) => isAfter(x.respondedAt, t)).length;
+
+/**
+ * New requests and agent replies since this superadmin last opened the tab
+ * (nav badge). A pop-up shows when one arrives while the dashboard is open.
+ */
 export function useNewCustomRequestCount(enabled = true) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (!enabled) return undefined;
     let alive = true;
+    let checkedAt = null; // newest event already known; null until the first load
     const load = () => api('?status=open')
       .then((d) => {
         if (!alive) return;
         const seen = Number(localStorage.getItem(SEEN_KEY) || 0);
-        setCount((d.data || []).filter((r) => new Date(r.createdAt).getTime() > seen).length);
+        const list = d.data || [];
+        setCount(list.filter((r) => isAfter(r.createdAt, seen) || newReplies(r, seen)).length);
+        if (checkedAt != null) {
+          const requests = list.filter((r) => isAfter(r.createdAt, checkedAt));
+          const replies = list.flatMap((r) => (r.responses || []).filter((x) => isAfter(x.respondedAt, checkedAt)).map((x) => ({ r, x })));
+          if (requests.length) toast(requests.length === 1 ? `New custom request #${requests[0].ref}` : `${requests.length} new custom requests`, { icon: '🔔', duration: 7000 });
+          if (replies.length) toast(replies.length === 1 ? `${replies[0].x.agentName || 'An agent'} replied to custom request #${replies[0].r.ref}` : `${replies.length} new agent replies to custom requests`, { icon: '🔔', duration: 7000 });
+        }
+        checkedAt = Math.max(checkedAt ?? 0, ...list.flatMap((r) => [r.createdAt, ...(r.responses || []).map((x) => x.respondedAt)]).filter(Boolean).map((t) => new Date(t).getTime()));
       })
       .catch(() => {});
     load();
-    const id = setInterval(load, 120_000);
+    const id = setInterval(load, 60_000);
     const onSeen = () => setCount(0);
     window.addEventListener('sa-custom-requests-seen', onSeen);
     return () => { alive = false; clearInterval(id); window.removeEventListener('sa-custom-requests-seen', onSeen); };
@@ -116,8 +131,11 @@ function OfferDetails({ x, details }) {
     ['Route', ROUTE_LABEL[o.route]],
     ['Dates', [o.departure_date, o.return_date].filter(Boolean).join(' → ')],
     ['Nights', o.nights],
-    ['Makkah hotel', hotel(o.makkah_hotel, o.makkah_stars)],
-    ['Madinah hotel', hotel(o.madinah_hotel, o.madinah_stars)],
+    ...['makkah', 'madinah', 'jeddah'].map((c) => [`${c[0].toUpperCase()}${c.slice(1)} hotel`, [
+      hotel(o[`${c}_hotel`], o[`${c}_stars`]) || ((o.unconfirmed_hotels || []).includes(c) ? 'To be confirmed' : null),
+      o[`${c}_distance`], o[`${c}_check_in`] && `${o[`${c}_check_in`]} → ${o[`${c}_check_out`]}`].filter(Boolean).join(', ')]),
+    ['Why no hotel', o.hotel_note],
+    ['Highlights', o.highlights?.join(', ')],
     ['Included', o.inclusions?.join(', ')],
     ['Not included', o.exclusions?.join(', ')],
     ['Package', x.packageId ? x.packageName || 'Linked package' : null],
@@ -347,7 +365,7 @@ function SentToList({ recipients = [], request, onChanged }) {
   );
 }
 
-function RequestCard({ r, isNew, onChanged }) {
+function RequestCard({ r, isNew, replies = 0, onChanged }) {
   const [open, setOpen] = useState(false);
   const [resending, setResending] = useState(false);
   const [showAgents, setShowAgents] = useState(false);
@@ -359,7 +377,7 @@ function RequestCard({ r, isNew, onChanged }) {
   };
 
   const offers = r.responses.filter((x) => x.status === 'responded');
-  const headline = r.detailRows.filter(([k]) => ['Travel month', 'Travellers', 'Budget'].includes(k)).map(([, v]) => v).join(' · ');
+  const headline = r.detailRows.filter(([k]) => ['Client from', 'Travel month', 'Travellers', 'Budget'].includes(k)).map(([, v]) => v).join(' · ');
 
   return (
     <li className={`rounded-2xl border bg-white p-4 ${isNew ? 'border-blue-300 ring-2 ring-blue-100' : 'border-gray-200'}`}>
@@ -368,6 +386,7 @@ function RequestCard({ r, isNew, onChanged }) {
           <p className="font-semibold text-gray-900">
             Request #{r.ref}
             {isNew && <span className="ml-2 rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white">NEW</span>}
+            {replies > 0 && <span className="ml-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">{replies === 1 ? 'NEW REPLY' : `${replies} NEW REPLIES`}</span>}
           </p>
           <p className="text-xs text-gray-500" title={fullDate(r.createdAt)}>{ago(r.createdAt)} · {r.client.name || r.client.email || 'Client'}</p>
           {headline && <p className="mt-0.5 text-sm text-gray-700">{headline}</p>}
@@ -524,7 +543,7 @@ export default function CustomRequestsAdminTab() {
         <>
           <p className="flex items-center gap-1 text-xs text-gray-400"><CheckCircle className="h-3.5 w-3.5" />{shown.length} request{shown.length === 1 ? '' : 's'}</p>
           <ul className="grid gap-3 xl:grid-cols-2">
-            {shown.map((r) => <RequestCard key={r.id} r={r} onChanged={load} isNew={new Date(r.createdAt).getTime() > seenAt} />)}
+            {shown.map((r) => <RequestCard key={r.id} r={r} onChanged={load} isNew={isAfter(r.createdAt, seenAt)} replies={newReplies(r, seenAt)} />)}
           </ul>
         </>
       )}

@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, Loader2, Send, Users, CheckCircle2, X, Search, MessageSquare, Pencil, Eye } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Sparkles, Loader2, Send, Users, X, Search, Pencil, Eye } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   getInquiryAgents, createCustomRequest, getMyCustomRequests, updateCustomRequest, decideOffer,
 } from './agent/packages/services/inquiriesApi';
-import { offerPricing, usd } from '../utils/offerPricing';
+import CustomOfferCard from './CustomOfferCard';
+import { getPackageById } from './agent/packages/services/packagesApi';
+import { countryFlag, passportName } from '../utils/packageNationality';
+import { PASSPORT_COUNTRIES, passportFromPhone } from '../utils/quoteRequest';
 
 const GROUPS = [
   { v: 'family', l: 'Family' }, { v: 'friends', l: 'Friends' }, { v: 'couple', l: 'Couple' },
@@ -30,7 +33,7 @@ const nextMonths = () => {
 const EMPTY_FORM = {
   travel_month: '', flexible_dates: false, adults: 2, children: 0, infants: 0, group_type: 'family',
   route: '', nights: '', makkah_stars: '', madinah_stars: '', hotel_preference: '',
-  budget: '', budget_currency: 'USD', budget_per_person: true, notes: '',
+  budget: '', budget_currency: 'USD', budget_per_person: true, notes: '', passport_country: '', about_package: null,
 };
 
 // A saved request back into form fields. Anything the client left out is blank,
@@ -44,6 +47,7 @@ const summarise = (d = {}) => [
   d.travel_month && new Date(`${d.travel_month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
   d.adults != null && `${d.adults} adult${d.adults === 1 ? '' : 's'}${d.children ? `, ${d.children} child${d.children === 1 ? '' : 'ren'}` : ''}${d.infants ? `, ${d.infants} infant${d.infants === 1 ? '' : 's'}` : ''}`,
   d.group_type && GROUPS.find((g) => g.v === d.group_type)?.l,
+  PASSPORT_COUNTRIES.includes(d.passport_country) && `${passportName(d.passport_country)} passport`,
   d.nights && `${d.nights} nights`,
   d.route && ROUTES.find((r) => r.v === d.route)?.l,
 ].filter(Boolean).join(' · ') || 'Fully flexible request';
@@ -65,12 +69,15 @@ const bookingQueryFromRequest = (requestId, packageId, details = {}) => {
   return `/client/dashboard?${params.toString()}`;
 };
 
-const CustomPackageRequest = ({ darkMode }) => {
+// latestReplyId changes when an agent's reply arrives: the list reloads by itself.
+const CustomPackageRequest = ({ darkMode, user, latestReplyId = null, bookedPackageIds = [], onSent }) => {
   const card = darkMode ? 'bg-gray-900 border-gray-800 text-gray-100' : 'bg-white border-gray-100 text-gray-900';
   const input = `w-full px-3 py-2 rounded-lg text-sm border focus:outline-none focus:ring-2 focus:ring-emerald-500 ${darkMode ? 'bg-gray-800 border-gray-700 text-white' : 'bg-white border-gray-200'}`;
   const muted = darkMode ? 'text-gray-400' : 'text-gray-500';
 
-  const [form, setForm] = useState(EMPTY_FORM);
+  // Suggested from the client's phone number; they can change it.
+  const guess = passportFromPhone(user?.phone);
+  const [form, setForm] = useState({ ...EMPTY_FORM, passport_country: guess });
   const [audience, setAudience] = useState('all');
   const [agents, setAgents] = useState([]);
   const [picked, setPicked] = useState([]);
@@ -80,6 +87,7 @@ const CustomPackageRequest = ({ darkMode }) => {
   const [editingId, setEditingId] = useState(null);
   const topRef = useRef(null);
   const navigate = useNavigate();
+  const { search, pathname } = useLocation();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null); // { ok, text }
   const months = useMemo(() => nextMonths(), []);
@@ -94,12 +102,15 @@ const CustomPackageRequest = ({ darkMode }) => {
     } catch { setListState((s) => (s === 'ready' ? s : 'error')); return null; }
   }, []);
 
-  useEffect(() => { loadMine(); }, [loadMine]);
+  useEffect(() => { loadMine(); }, [loadMine, latestReplyId]);
   useEffect(() => {
     if (audience === 'selected' && agents.length === 0) {
       getInquiryAgents().then((r) => setAgents(r.agents ?? [])).catch(() => setMsg({ ok: false, text: 'Could not load agents.' }));
     }
   }, [audience, agents.length]);
+
+  // The phone number can arrive after the page has opened.
+  useEffect(() => { if (guess) setForm((p) => (p.passport_country ? p : { ...p, passport_country: guess })); }, [guess]);
 
   const shownAgents = agents.filter((a) => a.name.toLowerCase().includes(agentQuery.toLowerCase()));
 
@@ -109,14 +120,49 @@ const CustomPackageRequest = ({ darkMode }) => {
   const alreadySent = editing?.recipient_ids ?? [];
   const showForm = listState === 'ready' && (!hasOpen || !!editing);
 
-  const resetForm = () => { setEditingId(null); setForm(EMPTY_FORM); setAudience('all'); setPicked([]); };
+  const resetForm = () => { setEditingId(null); setForm({ ...EMPTY_FORM, passport_country: guess }); setAudience('all'); setPicked([]); };
   const startEdit = (r) => {
-    setForm(toForm(r.details, months)); setAudience(r.audience); setPicked([]); setMsg(null); setEditingId(r.id);
+    const f = toForm(r.details, months);
+    setForm({ ...f, passport_country: f.passport_country || guess }); setAudience(r.audience); setPicked([]); setMsg(null); setEditingId(r.id);
     topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  // ?quote=<package>&passport=TZ: the form opens for that package. A client
+  // who already has an open request adds the package to it.
+  const quoteDone = useRef('');
+  useEffect(() => {
+    const params = new URLSearchParams(search);
+    const id = params.get('quote');
+    if (!id || listState !== 'ready' || quoteDone.current === id) return;
+    quoteDone.current = id;
+    const passport = params.get('passport');
+    navigate(`${pathname}?tab=custom`, { replace: true });
+    getPackageById(id).then((res) => {
+      const p = res?.package;
+      if (!p) throw new Error('not found');
+      const about = { about_package: { id: p.id, name: p.name } };
+      if (PASSPORT_COUNTRIES.includes(passport)) about.passport_country = passport;
+      const open = mine.find((r) => r.status === 'open');
+      if (open) {
+        startEdit(open);
+        setForm((f) => ({ ...f, ...about }));
+        return;
+      }
+      const month = String(p.available_from ?? '').slice(0, 7);
+      setForm((f) => ({
+        ...f, ...about,
+        travel_month: months.some((m) => m.v === month) ? month : '',
+        nights: p.duration ?? '',
+        route: ROUTES.some((r) => r.v === p.location) ? p.location : '',
+      }));
+      setAudience('selected');
+      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }).catch(() => { quoteDone.current = ''; setMsg({ ok: false, text: 'That package could not be loaded. You can still describe your trip below.' }); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, listState]);
+
   const submit = async () => {
-    if (!editing && audience === 'selected' && picked.length === 0) return setMsg({ ok: false, text: 'Select at least one agent.' });
+    if (!editing && !form.about_package && audience === 'selected' && picked.length === 0) return setMsg({ ok: false, text: 'Select at least one agent.' });
     setBusy(true); setMsg(null);
     try {
       const num = (v) => (v === '' ? undefined : Number(v));
@@ -136,6 +182,7 @@ const CustomPackageRequest = ({ darkMode }) => {
       await loadMine();
       resetForm();
       setMsg({ ok: true, text });
+      if (!editing) onSent?.();
     } catch (e) {
       // Sent from another tab or phone, or finished while editing: show the current state.
       if (e?.response?.status === 409) {
@@ -149,11 +196,24 @@ const CustomPackageRequest = ({ darkMode }) => {
 
   const decide = async (reqId, rcpId, decision) => {
     setMsg(null);
+    let ok = true;
     try {
       await decideOffer(reqId, rcpId, decision);
       if (decision === 'accept') resetForm();
-    } catch (e) { setMsg({ ok: false, text: e?.response?.data?.message || 'Could not save your response.' }); }
-    loadMine();
+    } catch (e) {
+      ok = false;
+      setMsg({ ok: false, text: e?.response?.data?.message || 'Could not save your response.' });
+      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    await loadMine();
+    return ok;
+  };
+
+  // Booking accepts the offer (its price can no longer change), then opens the
+  // booking steps: passports, travellers, payment.
+  const book = async (r, o) => {
+    if (o.client_decision !== 'accepted' && !(await decide(r.id, o.id, 'accept'))) return;
+    if (o.package_id) navigate(bookingQueryFromRequest(r.id, o.package_id, r.details));
   };
 
   return (
@@ -186,6 +246,24 @@ const CustomPackageRequest = ({ darkMode }) => {
             <button type="button" onClick={() => { resetForm(); setMsg(null); }} className={`text-xs flex items-center gap-1 ${muted} hover:text-red-600`}><X className="h-3 w-3" />Cancel</button>
           </div>
         )}
+        {form.about_package && (
+          <div className={`flex items-start justify-between gap-3 rounded-xl border p-3 ${darkMode ? 'border-emerald-800 bg-emerald-950/40' : 'border-emerald-200 bg-emerald-50'}`}>
+            <div className="min-w-0 text-sm">
+              <p className="font-semibold">Quote for: {form.about_package.name}</p>
+              <p className={`text-xs ${muted}`}>Its agent gets your request and replies with a price for your passport.{editing ? ' Press Save changes to add it to your open request.' : ''}</p>
+            </div>
+            <button type="button" onClick={() => setForm((p) => ({ ...p, about_package: null }))} aria-label="Remove this package" className={`flex-shrink-0 ${muted} hover:text-red-600`}><X className="h-4 w-4" /></button>
+          </div>
+        )}
+        <label className="block sm:max-w-sm"><span className={`text-xs ${muted}`}>Passport you will travel with</span>
+          <select className={input} aria-label="Passport" value={form.passport_country} onChange={set('passport_country')}>
+            <option value="">Choose your passport</option>
+            {PASSPORT_COUNTRIES.map((c) => <option key={c} value={c}>{countryFlag(c)} {passportName(c)}</option>)}
+            <option value="OTHER">Another country</option>
+          </select>
+          <span className={`block mt-1 text-xs ${muted}`}>{guess && guess === form.passport_country ? 'Suggested from your phone number. Change it if it is wrong. ' : ''}Agents see this so they can quote the right price. If your group has different passports, say so in the notes.</span>
+        </label>
+
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className="block"><span className={`text-xs ${muted}`}>Travel month</span>
             <select className={input} value={form.travel_month} onChange={set('travel_month')}>
@@ -239,7 +317,7 @@ const CustomPackageRequest = ({ darkMode }) => {
           <p className="text-sm font-semibold">Who should receive this?</p>
           {editing?.audience === 'all' ? <p className={`text-sm ${muted}`}>All agents</p> : (
           <div className="flex flex-wrap gap-2">
-            {[['all', 'All agents'], ['selected', 'Choose specific agents']].map(([v, l]) => (
+            {[['all', 'All agents'], ['selected', form.about_package ? "This package's agent" : 'Choose specific agents']].map(([v, l]) => (
               <button key={v} type="button" onClick={() => setAudience(v)}
                 className={`px-4 py-2 rounded-lg text-sm border ${audience === v ? 'bg-emerald-600 text-white border-emerald-600' : darkMode ? 'border-gray-700' : 'border-gray-200'}`}>{l}</button>
             ))}
@@ -259,6 +337,7 @@ const CustomPackageRequest = ({ darkMode }) => {
                 ))}
                 {agents.length === 0 && <p className={`text-xs ${muted}`}>Loading agents…</p>}
               </div>
+              {form.about_package && <p className={`text-xs ${muted}`}>The agent of {form.about_package.name} always gets your request. Tick others to ask them too.</p>}
               <p className={`text-xs ${muted}`}>{editing ? `Already sent to ${alreadySent.length} · ${picked.length} more selected` : `${picked.length} selected`}</p>
             </div>
           )}
@@ -283,6 +362,7 @@ const CustomPackageRequest = ({ darkMode }) => {
                 <div className="min-w-0">
                   <p className="text-sm font-semibold">Request #{r.ref} <span className={`font-normal ${muted}`}>· {new Date(r.created_at).toLocaleDateString()}{r.edited_at ? ` · edited ${new Date(r.edited_at).toLocaleDateString()}` : ''}</span></p>
                   <p className={`text-xs ${muted}`}>{summarise(r.details)}</p>
+                  {r.details?.about_package && <p className={`text-xs ${muted}`}>Quote for: {r.details.about_package.name}</p>}
                   <p className={`text-xs mt-1 ${muted}`}><Users className="h-3 w-3 inline mr-1" />Sent to {r.sent_to} · viewed by {r.viewed_by} · {r.responses.length} offer{r.responses.length === 1 ? '' : 's'}</p>
                   {r.status === 'open' && <p className={`text-xs mt-1 ${muted}`}><Eye className="h-3 w-3 inline mr-1" />Agents can see this request until you accept an offer or book a package.</p>}
                 </div>
@@ -290,76 +370,10 @@ const CustomPackageRequest = ({ darkMode }) => {
                   ? r.id !== editing?.id && <button type="button" onClick={() => startEdit(r)} className="flex-shrink-0 px-3 py-1.5 text-xs font-medium border border-emerald-600 text-emerald-600 rounded-lg hover:bg-emerald-600 hover:text-white flex items-center gap-1"><Pencil className="h-3 w-3" />Edit request</button>
                   : <span className="text-xs text-gray-400">{r.status === 'accepted' ? 'Accepted' : 'Closed'}</span>}
               </div>
-              {r.responses.map((o) => {
-                const of = o.offer || {};
-                const pricing = offerPricing(r.details, { ...of, adult_price: of.adult_price ?? o.price });
-                const decided = o.client_decision;
-                return (
-                <div key={o.id} className={`rounded-xl p-3 text-sm space-y-2 ${darkMode ? 'bg-gray-800' : 'bg-emerald-50'}`}>
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold flex items-center space-x-1"><CheckCircle2 className="h-4 w-4 text-emerald-600" /><span>{o.agent_name}</span></span>
-                    {o.price && <span className="font-bold text-emerald-700">${Number(o.price).toLocaleString()} <span className="text-[10px] font-normal">/ adult</span></span>}
-                  </div>
-                  {(of.route || of.nights || of.departure_date) && (
-                    <p className={`text-xs ${muted}`}>
-                      {[of.route && ROUTES.find((x) => x.v === of.route)?.l, of.nights && `${of.nights} nights`,
-                        of.departure_date && `${of.departure_date}${of.return_date ? ` → ${of.return_date}` : ''}`].filter(Boolean).join(' · ')}
-                    </p>
-                  )}
-                  {(of.makkah_hotel || of.madinah_hotel) && (
-                    <p className="text-xs">🏨 {[of.makkah_hotel && `Makkah: ${of.makkah_hotel}${of.makkah_stars ? ` (${of.makkah_stars}★)` : ''}`,
-                      of.madinah_hotel && `Madinah: ${of.madinah_hotel}${of.madinah_stars ? ` (${of.madinah_stars}★)` : ''}`].filter(Boolean).join(' · ')}</p>
-                  )}
-                  {of.package_name && <p className="text-xs font-semibold">{of.package_name}</p>}
-                  {of.package_price?.adult > of.adult_price && (
-                    <p className="text-xs"><span className="rounded-full bg-emerald-600 px-2 py-0.5 font-semibold text-white">Offer price for you</span> <s className={muted}>{usd(of.package_price.adult)}</s> <b>{usd(of.adult_price)}</b> per adult</p>
-                  )}
-                  {pricing.rows.length > 0 && (
-                    <div className={`rounded-lg p-2 text-xs space-y-1 ${darkMode ? 'bg-gray-900' : 'bg-white'}`}>
-                      {pricing.rows.map((p) => (
-                        <div key={p.key} className="flex justify-between gap-3">
-                          <span className={muted}>{p.count > 0 ? `${p.count} ${p.label}${p.price != null ? ` × ${usd(p.price)}` : ''}` : p.one}</span>
-                          <span>{p.price == null ? 'Price not given, ask the agent' : p.count > 0 ? usd(p.amount) : `${usd(p.price)} each`}</span>
-                        </div>
-                      ))}
-                      {pricing.total != null && (
-                        <div className={`flex justify-between gap-3 border-t pt-1 font-bold ${darkMode ? 'border-gray-700' : 'border-gray-100'}`}>
-                          <span>Total for {pricing.travellers} traveller{pricing.travellers === 1 ? '' : 's'}</span><span>{usd(pricing.total)}</span>
-                        </div>
-                      )}
-                      {r.status === 'open' && !decided && <p className={muted}>Travelling with more people? Use Edit request to add adults, children or infants, and this total updates.</p>}
-                    </div>
-                  )}
-                  {o.package_id && <Link to={`/package/${o.package_id}`} className="inline-block text-xs font-semibold text-emerald-600 hover:underline">View full package details</Link>}
-                  {of.inclusions?.length > 0 && <p className="text-xs"><b>Included:</b> {of.inclusions.join(', ')}</p>}
-                  {of.exclusions?.length > 0 && <p className="text-xs"><b>Not included:</b> {of.exclusions.join(', ')}</p>}
-                  {o.message && <p className="whitespace-pre-wrap"><MessageSquare className="h-3 w-3 inline mr-1 text-gray-400" />{o.message}</p>}
-                  {!decided && r.edited_at && Date.parse(o.responded_at) < Date.parse(r.edited_at) && (
-                    <p className="text-xs text-amber-600">Sent before you edited your request. The agent may update it.</p>
-                  )}
-                  {decided === 'accepted' ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-emerald-700 font-semibold text-xs">You accepted this offer</span>
-                      {o.package_id
-                        ? <button
-                            onClick={() => navigate(bookingQueryFromRequest(r.id, o.package_id, r.details))}
-                            className="px-3 py-1.5 bg-emerald-600 text-white text-xs rounded-lg hover:bg-emerald-700"
-                          >
-                            Continue to passport upload &amp; payment
-                          </button>
-                        : <span className={`text-xs ${muted}`}>The agent will share your booking link shortly.</span>}
-                    </div>
-                  ) : decided === 'declined' ? (
-                    <span className={`text-xs ${muted}`}>You declined this offer</span>
-                  ) : r.status === 'open' && (
-                    <div className="flex gap-2">
-                      <button onClick={() => decide(r.id, o.id, 'accept')} className="px-3 py-1.5 bg-emerald-600 text-white text-xs rounded-lg hover:bg-emerald-700">Accept offer</button>
-                      <button onClick={() => decide(r.id, o.id, 'decline')} className="px-3 py-1.5 text-xs text-gray-500 border border-gray-200 rounded-lg hover:bg-gray-50">Decline</button>
-                    </div>
-                  )}
-                </div>
-                );
-              })}
+              {r.responses.map((o) => (
+                <CustomOfferCard key={o.id} r={r} o={o} darkMode={darkMode} onBook={book} onDecline={(req, offer) => decide(req.id, offer.id, 'decline')}
+                  booked={!!o.package_id && bookedPackageIds.includes(String(o.package_id)) && o.client_decision !== 'declined'} />
+              ))}
             </div>
           ))}
         </div>

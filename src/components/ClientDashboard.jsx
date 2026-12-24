@@ -35,6 +35,7 @@ import { getPackageById } from './agent/packages/services/packagesApi';
 import PaymentPlansTab from '../paymentPlans/PaymentPlansTab';
 import MyPassportsPanel from '../passport/MyPassportsPanel';
 import NotificationsBell from '../notifications/NotificationsBell';
+import useCustomRequestAlerts, { isCustomRequestNote } from '../notifications/useCustomRequestAlerts';
 
 // A package's `location` is one of three coverage tiers set by the agent in
 // CreatePackageModal ("Primary Location"), not a single free-text city —
@@ -81,7 +82,7 @@ const useToast = () => {
 
 // ==================== CONSTANTS ====================
 const CACHE_TTL = 5 * 60 * 1000;
-const CACHE_VERSION = 'v4'; // bumped: normalise() now includes priceTiers
+const CACHE_VERSION = 'v5'; // bumped: normalise() now includes available_from and countryPricing
 
 // Reward points: 2 USD spent = 1 point, earned per successfully booked package.
 const USD_PER_REWARD_POINT = 2;
@@ -378,7 +379,13 @@ const normalise = (pkg) => {
       infant:      Number(pkg.price_tiers?.infant      ?? rawPrice),
     },
 
+    // Which passports can book, and their prices (utils/packageNationality).
+    countryPricing: pkg.country_pricing ?? pkg.countryPricing ?? {},
+
     // trip info
+    // Departure: the 6-month passport rule counts from it (utils/passport).
+    available_from: pkg.available_from ?? null,
+    available_to:   pkg.available_to ?? null,
     duration:      Number(pkg.duration_days ?? pkg.durationDays ?? pkg.duration ?? 0),
     type:          (pkg.package_type ?? pkg.packageType ?? pkg.type ?? 'umrah').toLowerCase(),
     location:      (pkg.location ?? pkg.city ?? 'makkah').toLowerCase(),
@@ -1764,6 +1771,12 @@ const ClientDashboard = ({ user, onLogout }) => {
     if (new URLSearchParams(location.search).get('tab') === 'plans') return 'plans';
     return 'packages';
   });
+  // "Request a quote" links open the custom request form, also from inside the dashboard.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('tab') === 'custom' && params.get('quote')) setActiveTab('custom');
+  }, [location.search]);
+  const alerts = useCustomRequestAlerts({ pageOpen: activeTab === 'custom' });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(() => {
     const saved = localStorage.getItem('darkMode');
@@ -1939,7 +1952,7 @@ const ClientDashboard = ({ user, onLogout }) => {
     { id: 'passports', icon: Shield, label: 'My Passports', count: 0 },
     { id: 'plans', icon: Wallet, label: 'Payment Plans', count: 0 },
     { id: 'packages', icon: Home, label: 'Discover Packages', count: 0 },
-    { id: 'custom', icon: Sparkles, label: 'Custom Request', count: 0 },
+    { id: 'custom', icon: Sparkles, label: 'Custom Request', count: alerts.customUnread },
     { id: 'savings', icon: KshIcon, label: 'Lipa Mdogo Mdogo', count: 0 },
     { id: 'settings', icon: Settings, label: 'Settings', count: 0 }
   ];
@@ -1956,7 +1969,7 @@ const ClientDashboard = ({ user, onLogout }) => {
   // tapped Lipa Mdogo Mdogo, confirmed their email, then signed in later).
   useEffect(() => {
     const next = consumePostAuthRedirect(userStore.get());
-    if (next && next !== location.pathname) navigate(next, { replace: true });
+    if (next && next !== location.pathname + location.search) navigate(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -2408,7 +2421,7 @@ const ClientDashboard = ({ user, onLogout }) => {
         return <PaymentPlansTab darkMode={darkMode} packages={availablePackages} onBrowse={() => setActiveTab('packages')} />;
 
       case 'custom':
-        return <CustomPackageRequest darkMode={darkMode} />;
+        return <CustomPackageRequest darkMode={darkMode} user={currentUser || user} latestReplyId={alerts.latestCustomId} bookedPackageIds={bookings.filter((b) => ['confirmed', 'completed'].includes(b.status?.toLowerCase())).map((b) => String(b.package_id))} onSent={alerts.refresh} />;
 
       case 'settings':
         return (
@@ -2558,9 +2571,10 @@ const ClientDashboard = ({ user, onLogout }) => {
                 <button onClick={() => setDarkMode(!darkMode)} className={`p-2 rounded-lg transition-colors ${darkMode ? 'hover:bg-gray-700' : 'hover:bg-gray-100'}`}>
                   {darkMode ? <Sun className="h-5 w-5 text-gray-300" /> : <Moon className="h-5 w-5 text-gray-600" />}
                 </button>
-<NotificationsBell
+                <NotificationsBell
+                  feed={alerts}
                   darkMode={darkMode}
-                  onOpenItem={(n) => { if (String(n.type || '').startsWith('passport')) setActiveTab('passports'); }}
+                  onOpenItem={(n) => { if (!n.read_at) alerts.markRead([n.id]); if (isCustomRequestNote(n)) setActiveTab('custom'); else if (String(n.type || '').startsWith('passport')) setActiveTab('passports'); }}
                 />
                 <div className="hidden sm:flex items-center gap-2 ml-1">
                   <span className={`text-sm font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>{user?.firstName || user?.name || 'User'}</span>

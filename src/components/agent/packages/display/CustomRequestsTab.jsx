@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Inbox, Loader2, RefreshCw, Users, Calendar } from 'lucide-react';
 import { getIncomingRequests, markRequestViewed } from '../services/inquiriesApi';
 import OfferEditor from './OfferEditor';
+import { countryFlag } from '../../../../utils/packageNationality';
 
 const ROUTE_LABEL = { makkah: 'Makkah only', makkah_madinah: 'Makkah & Madinah', makkah_madinah_jeddah: 'Makkah, Madinah & Jeddah' };
 const GROUP_LABEL = { family: 'Family', friends: 'Friends', couple: 'Couple', solo: 'Solo', group: 'Larger group', other: 'Other' };
@@ -10,10 +12,9 @@ const Row = ({ label, children }) => children ? (
   <div className="flex text-sm"><span className="w-32 text-gray-400 flex-shrink-0">{label}</span><span className="text-gray-800">{children}</span></div>
 ) : null;
 
-// ?request=ABC123 (WhatsApp and email links) opens and highlights that request.
-const linkedRef = () => {
-  if (typeof window === 'undefined') return null;
-  const v = new URLSearchParams(window.location.search).get('request');
+// ?request=ABC123 (WhatsApp, email and notification links) opens and highlights that request.
+const linkedRef = (search) => {
+  const v = new URLSearchParams(search).get('request');
   return v ? v.trim().toUpperCase().slice(0, 12) : null;
 };
 
@@ -23,6 +24,7 @@ const RequestCard = ({ r, onChanged, linked = false }) => {
   const cardRef = useRef(null);
   useEffect(() => {
     if (!linked) return;
+    setOpen(true);
     cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (r.my_status === 'new') markRequestViewed(r.recipient_id).then(onChanged).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -40,6 +42,7 @@ const RequestCard = ({ r, onChanged, linked = false }) => {
         <div className="min-w-0">
           <p className="text-sm font-semibold text-gray-900">
             Request #{r.ref}
+            {r.client_country && <span className="ml-2 text-[11px] font-medium bg-indigo-50 text-indigo-800 px-2 py-0.5 rounded-full">{countryFlag(r.client_country.code)} {r.client_country.label}</span>}
             {r.my_status === 'new' && !closed && <span className="ml-2 text-[10px] bg-blue-600 text-white px-2 py-0.5 rounded-full">NEW</span>}
             {r.edited_at && <span className="ml-2 text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Edited by client</span>}
             {r.my_status === 'responded' && <span className="ml-2 text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">Offer sent</span>}
@@ -58,6 +61,8 @@ const RequestCard = ({ r, onChanged, linked = false }) => {
 
       {open && (
         <div className="px-4 pb-4 space-y-3 border-t border-gray-50 pt-3">
+          <Row label="Client from">{r.client_country?.label}</Row>
+          <Row label="Quote for">{d.about_package && `Your package: ${d.about_package.name}`}</Row>
           <Row label="Travelling as">{GROUP_LABEL[d.group_type]}</Row>
           <Row label="Month">{d.travel_month}{d.flexible_dates ? ' (flexible)' : ''}</Row>
           <Row label="Travellers">{[d.adults != null && `${d.adults} adults`, d.children && `${d.children} children`, d.infants && `${d.infants} infants`].filter(Boolean).join(', ')}</Row>
@@ -83,8 +88,10 @@ const RequestCard = ({ r, onChanged, linked = false }) => {
   );
 };
 
-const CustomRequestsTab = ({ onUnreadChange }) => {
-  const [focusRef] = useState(linkedRef);
+// latestUpdateId changes when a request or decision arrives: the list reloads by itself.
+const CustomRequestsTab = ({ onUnreadChange, latestUpdateId = null }) => {
+  const focusRef = linkedRef(useLocation().search);
+  const firstUpdate = useRef(latestUpdateId);
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -107,6 +114,12 @@ const CustomRequestsTab = ({ onUnreadChange }) => {
     document.addEventListener('visibilitychange', refresh);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', refresh); };
   }, [load]);
+
+  useEffect(() => {
+    if (latestUpdateId === firstUpdate.current) return;
+    firstUpdate.current = latestUpdateId;
+    load({ quiet: true });
+  }, [latestUpdateId, load]);
 
   return (
     <div className="space-y-4 pb-24 md:pb-6">

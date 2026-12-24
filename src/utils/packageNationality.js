@@ -7,7 +7,8 @@ const DEFAULT_COUNTRY = 'KE';
 const NAME_OVERRIDES = { KE: 'Kenya', TZ: 'Tanzania', SO: 'Somalia' };
 const DEMONYM_OVERRIDES = {
   KE: 'Kenyan', TZ: 'Tanzanian', SO: 'Somali', UG: 'Ugandan', RW: 'Rwandan', BI: 'Burundian',
-  ET: 'Ethiopian', GB: 'British', US: 'American', IN: 'Indian', PK: 'Pakistani',
+  ET: 'Ethiopian', DJ: 'Djiboutian', SS: 'South Sudanese', SD: 'Sudanese', CD: 'Congolese', ZM: 'Zambian', MW: 'Malawian',
+  MZ: 'Mozambican', ZA: 'South African', AE: 'Emirati', SA: 'Saudi', QA: 'Qatari', OM: 'Omani', YE: 'Yemeni', GB: 'British', US: 'American', IN: 'Indian', PK: 'Pakistani',
 };
 
 // MRZ / ISO alpha-3 → alpha-2 for passports pilgrims commonly hold.

@@ -21,6 +21,8 @@ import {
 } from '../utils/packageNationality';
 import { getAllActivePackages, normalise as normalisePackage } from './agent/packages/services/packagesApi';
 import { createPackagePath } from '../utils/packageSeo';
+import { Link } from 'react-router-dom';
+import { PASSPORT_COUNTRIES, quoteDashboardPath } from '../utils/quoteRequest';
 import PayInBitsForm from '../paymentPlans/PayInBitsForm';
 import { getPlanConfig, fmtKes as fmtPlanKes, fmtDate as fmtPlanDate } from '../paymentPlans/paymentPlansApi';
 import { INTL_CARD_SURCHARGE_PCT } from '../paymentPlans/agentCut';
@@ -85,8 +87,11 @@ function deriveClientCountry(phone) {
   return 'OTHER';
 }
 
-// The phone dial code is only a PRICING HINT before a passport has been read —
-// it never blocks a booking. Eligibility is decided by the nationality on the
+// Before a passport has been read the phone dial code gives the price. A
+// Tanzanian or Somali number on a package with no price for that country is
+// offered a quote straight away: every payment method refuses it on the server
+// (computeBookingAmount), so uploading passports first would be wasted. For
+// everyone else eligibility is decided by the nationality on the
 // pilgrim's verified passport (see canBookWithNationality in
 // utils/packageNationality.js): Kenyan passports can always book; Tanzanian /
 // Somali passports can book only if the agent filled that country's price tiers.
@@ -139,8 +144,10 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
   // any method → 'processing' → 'success' | 'error'
   // 'mpesa' → 'polling' → 'success' | 'error'
   const phoneCountry = deriveClientCountry(user?.phone);
+  const noPriceForPhone = ['TZ', 'SO'].includes(phoneCountry) && !canBookWithNationality(pkg, phoneCountry);
   const [step,     setStep]     = useState(() => {
     if (user?.role === 'agent') return 'agent-blocked';
+    if (noPriceForPhone) return 'nationality-blocked';
     return 'travelers';
   });
 
@@ -149,7 +156,7 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
   // the latest without re-creating itself.
   const [passportNationalities, setPassportNationalities] = useState({});
   const nationalitiesRef = useRef({});
-  const [blockedNationality, setBlockedNationality] = useState(null);
+  const [blockedNationality, setBlockedNationality] = useState(noPriceForPhone ? phoneCountry : null);
   const [suggestedPkgs, setSuggestedPkgs] = useState([]);
 
   // When a passport is rejected, look up other active packages that accept it.
@@ -1095,17 +1102,25 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
               </div>
               <div>
                 <p className="font-bold text-gray-900">
-                  Not available for {blockedNationality && blockedNationality !== 'OTHER' ? `${countryName(blockedNationality)} passports` : 'this passport'}
+                  {passportKnown ? `Not available for ${blockedNationality && blockedNationality !== 'OTHER' ? `${countryName(blockedNationality)} passports` : 'this passport'}` : `No price for ${countryName(blockedNationality)} yet`}
                 </p>
                 <p className="text-sm text-gray-500 mt-1 max-w-xs">
-                  {nationalityBlockMessage(pkg, blockedNationality)}
+                  {passportKnown ? nationalityBlockMessage(pkg, blockedNationality)
+                    : `Your phone number is from ${countryName(blockedNationality)}, and the agent has not set a price for ${countryName(blockedNationality)} on this package. Ask for a quote and the agent will send you one.`}
                 </p>
                 <p className="text-xs text-gray-400 mt-2 max-w-xs">
                   {suggestedPkgs.length > 0
-                    ? 'These packages accept your passport:'
-                    : 'Please choose another package that is open to your passport.'}
+                    ? 'You can also book these packages now:'
+                    : 'You can also choose another package that is open to your passport.'}
                 </p>
               </div>
+              {PASSPORT_COUNTRIES.includes(blockedNationality) && (
+                <Link to={quoteDashboardPath(pkg.id, blockedNationality)} onClick={handleClose}
+                  className="w-full max-w-xs py-3 font-bold text-white rounded-xl text-center"
+                  style={{ background: 'linear-gradient(135deg,#059669,#0d9488)' }}>
+                  Request a quote for {countryName(blockedNationality)}
+                </Link>
+              )}
               {suggestedPkgs.length > 0 && (
                 <div className="w-full max-w-xs space-y-2 text-left">
                   {suggestedPkgs.map((p) => (
@@ -1123,8 +1138,7 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
                 </div>
               )}
               <button onClick={handleClose}
-                className="w-full max-w-xs py-3 font-bold text-white rounded-xl"
-                style={{ background: 'linear-gradient(135deg,#059669,#0d9488)' }}>
+                className="w-full max-w-xs py-3 font-semibold text-gray-700 border border-gray-300 rounded-xl hover:bg-gray-50">
                 Browse other packages
               </button>
             </div>

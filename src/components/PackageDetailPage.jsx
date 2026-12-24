@@ -15,6 +15,7 @@ import BookingFlow from './BookingFlow';
 import PackageVisitTracker from '../visits/PackageVisitTracker';
 import { useFxRate } from '../hooks/useFxRate';
 import Seo from './Seo';
+import { QuoteOption } from './NationalityEligibility';
 import { getPackageEligibility, countryName, countryFlag, passportName, tiersForCountry } from '../utils/packageNationality';
 import { usePriceCountryCycle, countryColor } from './FlippingPrice';
 import { createPackagePath } from '../utils/packageSeo';
@@ -888,6 +889,7 @@ const PackageDetailPage = ({ packages = [], loading = false, favorites = [], tog
                   className="w-full py-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold rounded-xl hover:shadow-xl hover:scale-[1.02] transform transition-all duration-300">
                   Book Now
                 </button>
+                {(currentUser || userStore.get())?.role !== 'agent' && <QuoteOption pkg={packageData} className="mt-4" />}
 
                 <div className="mt-6 pt-6 border-t border-gray-200 grid grid-cols-2 gap-4 text-center">
                   <div className="space-y-1"><Shield className="h-5 w-5 text-emerald-600 mx-auto" /><div className="text-xs font-medium text-gray-900">All Inclusive</div><div className="text-xs text-gray-500">No hidden charges</div></div>

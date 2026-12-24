@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutGrid, Users, Calendar, Package, Settings,
   LogOut, Bell, Search, Menu, X, ChevronDown, Download, Upload,
@@ -29,7 +29,7 @@ import { useBookingNotifications } from '../hooks/useBookingNotifications';
 import { getAgentVerificationStatus, requestDocumentReview, getMe, uploadAgentLogo, getMyPayoutDetails } from '../api';
 import PayoutDetailsModal from './agent/payout/PayoutDetailsModal';
 import AgentTravelerPassports from './agent/clients/AgentTravelerPassports';
-import useUserNotifications from '../notifications/useUserNotifications';
+import useCustomRequestAlerts, { isCustomRequestNote } from '../notifications/useCustomRequestAlerts';
 import { NotificationList } from '../notifications/NotificationsBell';
 import umLogo from '../assets/umramarket.png';
 import EmailVerificationBanner from './EmailVerificationBanner';
@@ -1812,7 +1812,8 @@ const AgentDashboard = ({ user, onLogout }) => {
   });
   // Follow ?tab= when the URL changes while the dashboard is already open
   // (e.g. login sends the agent on to a custom-request link).
-  const { search } = useLocation();
+  const { search, pathname } = useLocation();
+  const navigate = useNavigate();
   useEffect(() => {
     const t = new URLSearchParams(search).get('tab');
     if (DEEP_LINK_TABS.includes(t)) setActiveTab(t);
@@ -1823,7 +1824,7 @@ const AgentDashboard = ({ user, onLogout }) => {
     let alive = true;
     const poll = () => getIncomingUnreadCount().then((r) => alive && setCustomUnread(r.unread ?? 0)).catch(() => {});
     poll();
-    const t = setInterval(poll, 60000);
+    const t = setInterval(poll, 30000);
     return () => { alive = false; clearInterval(t); };
   }, []);
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -2182,8 +2183,16 @@ const AgentDashboard = ({ user, onLogout }) => {
     markAllRead: markAllNotificationsRead,
     dismissToast,
   } = useBookingNotifications(agentPackages);
-  // Account updates (passport released to you, …) from /api/notifications.
-  const accountUpdates = useUserNotifications();
+  // Account updates (passport released to you, custom requests, …) from /api/notifications.
+  const accountUpdates = useCustomRequestAlerts({ pageOpen: activeTab === 'custom' });
+  const openUpdate = (n) => {
+    setShowNotifications(false);
+    if (!n.read_at) accountUpdates.markRead([n.id]);
+    if (isCustomRequestNote(n)) {
+      navigate(`${pathname}?tab=custom${n.data?.ref ? `&request=${encodeURIComponent(n.data.ref)}` : ''}`);
+      setActiveTab('custom');
+    } else if (String(n.type || '').startsWith('passport')) setActiveTab('clients');
+  };
   const bellCount = bookingUnreadCount + accountUpdates.unread;
 
   // Refetch clients list whenever a new booking arrives
@@ -2593,11 +2602,11 @@ const AgentDashboard = ({ user, onLogout }) => {
                           <p className="px-4 pt-3 pb-1 text-[11px] font-bold uppercase tracking-wide text-gray-400">Updates</p>
                           <NotificationList
                             items={accountUpdates.items.slice(0, 8)}
-                            onOpenItem={(n) => { if (String(n.type || '').startsWith('passport')) setActiveTab('clients'); setShowNotifications(false); }}
+                            onOpenItem={openUpdate}
                           />
                         </div>
                       )}
-                      {bookingNotifications.length === 0 ? (
+                      {bookingNotifications.length === 0 ? accountUpdates.items.length === 0 && (
                         <div className="p-8 text-center">
                           <Bell className="h-8 w-8 text-gray-300 mx-auto mb-2" />
                           <p className="text-sm text-gray-400">No notifications yet</p>
@@ -3162,7 +3171,7 @@ const AgentDashboard = ({ user, onLogout }) => {
             </div>
           )}
 
-          {activeTab === 'custom' && <CustomRequestsTab onUnreadChange={setCustomUnread} />}
+          {activeTab === 'custom' && <CustomRequestsTab onUnreadChange={setCustomUnread} latestUpdateId={accountUpdates.latestCustomId} />}
 
           {activeTab === 'messages' && (
             <AgentMessagesTab user={user} />

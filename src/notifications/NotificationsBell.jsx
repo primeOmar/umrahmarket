@@ -1,10 +1,9 @@
 // Dashboard bell for in-app notifications (user_notifications).
-// <NotificationsBell onOpenItem={(n) => …} darkMode />: the bell + dropdown.
+// <NotificationsBell feed={useUserNotifications()} onOpenItem={(n) => …} darkMode />: the bell + dropdown.
 // <NotificationList items={…} />: just the list, to embed in another dropdown.
 import React, { useEffect, useRef, useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
-import { AlertTriangle, Bell, CheckCircle, Clock, FileCheck2, Info } from 'lucide-react';
-import useUserNotifications from './useUserNotifications';
+import { AlertTriangle, Bell, CheckCircle, Clock, FileCheck2, Info, Send, Sparkles, XCircle } from 'lucide-react';
 
 const ICONS = {
   passport_failed: [AlertTriangle, 'text-red-500 bg-red-50'],
@@ -12,6 +11,13 @@ const ICONS = {
   passport_awaiting: [Clock, 'text-amber-600 bg-amber-50'],
   passport_approved: [CheckCircle, 'text-emerald-600 bg-emerald-50'],
   passport_released: [FileCheck2, 'text-blue-600 bg-blue-50'],
+  custom_request_sent: [Send, 'text-emerald-600 bg-emerald-50'],
+  custom_request_new: [Sparkles, 'text-amber-600 bg-amber-50'],
+  custom_request_updated: [Sparkles, 'text-amber-600 bg-amber-50'],
+  custom_offer_received: [Sparkles, 'text-emerald-600 bg-emerald-50'],
+  custom_offer_unavailable: [XCircle, 'text-gray-500 bg-gray-100'],
+  custom_offer_accepted: [CheckCircle, 'text-emerald-600 bg-emerald-50'],
+  custom_offer_declined: [XCircle, 'text-red-500 bg-red-50'],
 };
 
 const ago = (d) => { try { return formatDistanceToNow(new Date(d), { addSuffix: true }); } catch { return ''; } };
@@ -50,8 +56,8 @@ export function NotificationList({ items, onOpenItem, darkMode = false, emptyTex
   );
 }
 
-export default function NotificationsBell({ darkMode = false, onOpenItem }) {
-  const { items, unread, markAllRead } = useUserNotifications();
+export default function NotificationsBell({ feed, darkMode = false, onOpenItem }) {
+  const { items, unread, markAllRead } = feed;
   const [open, setOpen] = useState(false);
   const box = useRef(null);
 

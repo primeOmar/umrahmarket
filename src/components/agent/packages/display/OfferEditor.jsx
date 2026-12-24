@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { AGE_TIER_FIELDS, INCLUSION_OPTIONS, EXCLUSION_OPTIONS, OptionGrid, computeAutoTierPrice } from '../creation/CreatePackageModal';
+import { AGE_TIER_FIELDS, HIGHLIGHT_OPTIONS, INCLUSION_OPTIONS, EXCLUSION_OPTIONS, OptionGrid, computeAutoTierPrice } from '../creation/CreatePackageModal';
 import { getAgentPackages } from '../services/packagesApi';
 import { respondToRequest } from '../services/inquiriesApi';
+import OfferStays from './OfferStays';
+import { countryName, passportName } from '../../../../utils/packageNationality';
 import { offerPricing, usd } from '../../../../utils/offerPricing';
+import { stayIssues, staysToForm, staysToOffer, tripDates } from '../../../../utils/offerStays';
 
 const ROUTES = [
   { v: 'makkah', l: 'Makkah only' },
@@ -23,9 +26,14 @@ const TIERS = [
 ];
 const auto = (adult, percent) => { const v = computeAutoTierPrice(adult, percent); return v === '' ? '' : String(Number(v)); };
 
-// What a client pays per person when they book this package.
-const packagePrices = (p) => {
-  const t = p?.price_tiers || {};
+// Same rule as the server: other passports need a price of their own.
+const needsOwnPrice = (country) => !!country && country !== 'KE' && country !== 'OTHER';
+const hasPriceFor = (p, country) => !needsOwnPrice(country) || Number(p?.country_pricing?.[country]?.adult) > 0;
+
+// What this client pays per person when they book this package.
+const packagePrices = (p, country) => {
+  const own = needsOwnPrice(country) && hasPriceFor(p, country);
+  const t = (own ? p.country_pricing[country] : p?.price_tiers) || {};
   const adult = Number(t.adult ?? p?.price);
   if (!(adult > 0)) return null;
   return { adult_price: String(adult), child_price: String(Number(t.child ?? adult)), infant_price: String(Number(t.infant ?? adult)) };
@@ -39,18 +47,15 @@ const seed = (r) => {
   return {
     route: o.route ?? d.route ?? 'makkah_madinah',
     nights: o.nights ?? d.nights ?? '',
-    departure_date: o.departure_date ?? '',
-    return_date: o.return_date ?? '',
-    makkah_hotel: o.makkah_hotel ?? '',
-    madinah_hotel: o.madinah_hotel ?? '',
-    makkah_stars: o.makkah_stars ?? d.makkah_stars ?? '',
-    madinah_stars: o.madinah_stars ?? d.madinah_stars ?? '',
+    ...staysToForm(r.my_package_id ? {} : o, d),
     adult_price: adult,
     child_price: o.child_price ?? auto(adult, TIERS[0].percent),
     infant_price: o.infant_price ?? auto(adult, TIERS[1].percent),
+    highlights: o.highlights ?? [],
     inclusions: o.inclusions ?? [],
     exclusions: o.exclusions ?? [],
-    package_id: r.my_package_id ?? '',
+    // A quote request starts on the package the client asked about.
+    package_id: r.my_package_id ?? (r.my_status !== 'responded' ? d.about_package?.id : '') ?? '',
     special: !!o.package_price, // an offer price below the linked package's price
     make_public: false,
     message: r.my_message ?? '',
@@ -68,12 +73,17 @@ const OfferEditor = ({ r, onChanged }) => {
   const change = (patch) => { setSent(''); setF((p) => ({ ...p, ...patch })); };
   const set = (k) => (e) => change({ [k]: e.target.value });
   const answered = r.my_status === 'responded';
-  const hasMadinah = f.route !== 'makkah';
   const isLinked = f.package_id !== '';
   const linkedPkg = pkgs.find((p) => String(p.id) === String(f.package_id));
-  const linked = packagePrices(linkedPkg);
-  const typing = !isLinked || f.special; // the agent sets the prices themselves
+  const linked = packagePrices(linkedPkg, r.price_country);
+  // No price for this client's passport yet: the agent types it, higher or lower.
+  const quoting = isLinked && !!linkedPkg && !hasPriceFor(linkedPkg, r.price_country);
+  const passport = `${passportName(r.price_country)} passport`;
+  const typing = !isLinked || f.special || quoting; // the agent sets the prices themselves
   const pricing = offerPricing(d, typing ? f : (linked ?? {}));
+
+  const stays = stayIssues(f);
+  const trip = tripDates(f);
 
   // Child and infant follow the adult price until the agent types their own:
   // the usual shares, or for an offer price the same cut as the adult's.
@@ -88,10 +98,10 @@ const OfferEditor = ({ r, onChanged }) => {
   };
   const noPrices = { adult_price: '', child_price: '', infant_price: '' };
   const linkPackage = (e) => change({ package_id: e.target.value, special: false, make_public: false, ...noPrices });
-  const tooHigh = isLinked && f.special && !!linked && ['adult_price', 'child_price', 'infant_price'].some((k) => Number(f[k]) > Number(linked[k]));
-  const notLower = isLinked && f.special && !!linked && !tooHigh && Number(f.adult_price) > 0
+  const tooHigh = isLinked && !quoting && f.special && !!linked && ['adult_price', 'child_price', 'infant_price'].some((k) => Number(f[k]) > Number(linked[k]));
+  const notLower = isLinked && !quoting && f.special && !!linked && !tooHigh && Number(f.adult_price) > 0
     && ['adult_price', 'child_price', 'infant_price'].every((k) => Number(f[k]) >= Number(linked[k]));
-  const canSend = isLinked ? !!linked && (!f.special || (Number(f.adult_price) > 0 && !tooHigh && !notLower)) : Number(f.adult_price) > 0;
+  const canSend = isLinked ? !!linked && (quoting ? Number(f.adult_price) > 0 : !f.special || (Number(f.adult_price) > 0 && !tooHigh && !notLower)) : Number(f.adult_price) > 0 && !stays.hotels.length && !stays.noReason && !stays.clash;
 
   const loadPackages = () => getAgentPackages()
     .then((data) => { setPkgs(Array.isArray(data) ? data : (data.packages ?? data.data ?? [])); setPkgState('ready'); })
@@ -100,27 +110,20 @@ const OfferEditor = ({ r, onChanged }) => {
   // Only live packages can be booked; keep the current choice visible either way.
   const choices = pkgs.filter((p) => (p.status === 'Active' && !p.is_expired) || String(p.id) === String(f.package_id));
 
-  const nightsFromDates = f.departure_date && f.return_date
-    ? Math.round((new Date(f.return_date) - new Date(f.departure_date)) / 86400000) : null;
-
-  const complete = nightsFromDates > 0 && !!f.makkah_hotel.trim() && Number(f.makkah_stars) > 0
-    && (!hasMadinah || (!!f.madinah_hotel.trim() && Number(f.madinah_stars) > 0));
+  const complete = !stays.dates.length && !stays.hotels.length && !stays.clash && !stays.soon && !(f.make_public && stays.skipped);
 
   const send = async (decline) => {
     setBusy(true); setErr(''); setSent('');
     try {
-      const nights = nightsFromDates > 0 ? nightsFromDates : f.nights;
       const prices = { adult_price: f.adult_price, child_price: f.child_price, infant_price: f.infant_price };
       const res = await respondToRequest(r.recipient_id, decline ? { decline: true } : isLinked ? {
-        message: f.message, package_id: f.package_id, offer: f.special ? prices : undefined,
+        message: f.message, package_id: f.package_id, offer: f.special || quoting ? prices : undefined,
       } : {
         message: f.message,
         make_public: f.make_public || undefined,
         offer: {
-          route: f.route, nights, departure_date: f.departure_date || undefined, return_date: f.return_date || undefined,
-          makkah_hotel: f.makkah_hotel, madinah_hotel: hasMadinah ? f.madinah_hotel : '',
-          makkah_stars: f.makkah_stars, madinah_stars: hasMadinah ? f.madinah_stars : '',
-          ...prices, inclusions: f.inclusions, exclusions: f.exclusions,
+          route: f.route, nights: trip.nights || f.nights, ...staysToOffer(f),
+          ...prices, highlights: f.highlights, inclusions: f.inclusions, exclusions: f.exclusions,
         },
       });
       const text = decline ? `You passed on request #${r.ref}.`
@@ -168,13 +171,17 @@ const OfferEditor = ({ r, onChanged }) => {
               {[[linkedPkg.available_from, linkedPkg.available_to].filter(Boolean).map((x) => String(x).slice(0, 10)).join(' → '),
                 linkedPkg.makkah_hotel_name && `Makkah: ${linkedPkg.makkah_hotel_name}`, linkedPkg.madinah_hotel_name && `Madinah: ${linkedPkg.madinah_hotel_name}`].filter(Boolean).join(' · ')}
             </p>
-            <p>Package price: <b>{usd(linked.adult_price)}</b> adult · {usd(linked.child_price)} child · {usd(linked.infant_price)} infant</p>
+            <p>{quoting ? 'Kenyan price' : needsOwnPrice(r.price_country) ? `Your price for a ${passport}` : 'Package price'}: <b>{usd(linked.adult_price)}</b> adult · {usd(linked.child_price)} child · {usd(linked.infant_price)} infant</p>
           </div>
+          {quoting ? (
+            <p className="rounded-lg bg-amber-50 p-3 text-amber-900">This client has a {r.client_country?.source === 'phone' ? `phone number from ${countryName(r.price_country)}` : passport} and this package has no price for it. Enter their price below. Only this client sees and pays it.</p>
+          ) : (
           <label className="flex items-start gap-2 cursor-pointer">
             <input type="checkbox" className="mt-0.5 h-4 w-4" checked={f.special} onChange={(e) => change({ special: e.target.checked, ...noPrices })} />
             <span><span className="font-medium text-gray-800">Give this client an offer price</span>
               <span className="block text-xs text-gray-500">Only this client sees and pays it. Your public package keeps its price. Leave this off to use the package price.</span></span>
           </label>
+          )}
         </div>
       )}
 
@@ -183,32 +190,19 @@ const OfferEditor = ({ r, onChanged }) => {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="col-span-2"><Label>Route</Label>
               <select className={field} value={f.route} onChange={set('route')}>{ROUTES.map((x) => <option key={x.v} value={x.v}>{x.l}</option>)}</select></div>
-            <div><Label>Departure</Label><input type="date" className={field} value={f.departure_date} onChange={set('departure_date')} /></div>
-            <div><Label>Return</Label><input type="date" className={field} value={f.return_date} min={f.departure_date} onChange={set('return_date')} /></div>
-            <div className="col-span-2">
-              <Label>Nights {nightsFromDates > 0 ? '(from dates)' : ''}</Label>
-              <input type="number" min="1" max="60" className={field} disabled={nightsFromDates > 0}
-                value={nightsFromDates > 0 ? nightsFromDates : f.nights} onChange={set('nights')} />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex gap-2">
-              <div className="flex-1"><Label>Makkah hotel</Label><input className={field} value={f.makkah_hotel} onChange={set('makkah_hotel')} placeholder="Hotel name" /></div>
-              <div className="w-20"><Label>Stars</Label><input type="number" min="1" max="5" className={field} value={f.makkah_stars} onChange={set('makkah_stars')} /></div>
-            </div>
-            {hasMadinah && (
-              <div className="flex gap-2">
-                <div className="flex-1"><Label>Madinah hotel</Label><input className={field} value={f.madinah_hotel} onChange={set('madinah_hotel')} placeholder="Hotel name" /></div>
-                <div className="w-20"><Label>Stars</Label><input type="number" min="1" max="5" className={field} value={f.madinah_stars} onChange={set('madinah_stars')} /></div>
+            {!trip.nights && (
+              <div className="col-span-2">
+                <Label>Nights (if you don't have dates yet)</Label>
+                <input type="number" min="1" max="60" className={field} value={f.nights} onChange={set('nights')} />
               </div>
             )}
           </div>
+          <OfferStays f={f} change={change} />
         </>
       )}
 
       <div>
-        <Label>{isLinked && f.special ? 'Offer price' : 'Price'} per person (USD){d.budget ? ` — client budget: ${d.budget_currency} ${Number(d.budget).toLocaleString()} ${d.budget_per_person ? 'pp' : 'total'}` : ''}</Label>
+        <Label>{quoting ? `Price for a ${passport},` : isLinked && f.special ? 'Offer price' : 'Price'} per person (USD){d.budget ? ` — client budget: ${d.budget_currency} ${Number(d.budget).toLocaleString()} ${d.budget_per_person ? 'pp' : 'total'}` : ''}</Label>
         {typing && (
         <div className="grid grid-cols-3 gap-3">
           <div>
@@ -227,7 +221,7 @@ const OfferEditor = ({ r, onChanged }) => {
         {!isLinked && <p className="mt-1 text-xs text-gray-500">
           Child and infant prices fill in from the adult price ({TIERS.map((t) => `${t.name.toLowerCase()} ${Math.round(t.percent * 100)}%`).join(', ')}). You can change them; clear one to go back to automatic.
         </p>}
-        {isLinked && f.special && <p className="mt-1 text-xs text-gray-500">Child and infant prices get the same discount as the adult price. You can change them.</p>}
+        {isLinked && !quoting && f.special && <p className="mt-1 text-xs text-gray-500">Child and infant prices get the same discount as the adult price. You can change them.</p>}
         {tooHigh && <p role="alert" className="mt-1 text-xs text-red-600">An offer price can't be higher than the package price ({usd(linked.adult_price)} adult, {usd(linked.child_price)} child, {usd(linked.infant_price)} infant).</p>}
         {notLower && <p role="alert" className="mt-1 text-xs text-red-600">Make the offer price lower than the package price, or switch the offer price off.</p>}
         {pricing.total != null && (
@@ -239,6 +233,7 @@ const OfferEditor = ({ r, onChanged }) => {
 
       {!isLinked && (
         <>
+          <div><Label>Highlights</Label><OptionGrid options={HIGHLIGHT_OPTIONS} selected={f.highlights} onChange={(v) => change({ highlights: v })} color="gold" /></div>
           <div><Label>Inclusions</Label><OptionGrid options={INCLUSION_OPTIONS} selected={f.inclusions} onChange={(v) => change({ inclusions: v })} color="green" /></div>
           <div><Label>Exclusions</Label><OptionGrid options={EXCLUSION_OPTIONS} selected={f.exclusions} onChange={(v) => change({ exclusions: v })} color="red" /></div>
           <label className="flex items-start gap-2 cursor-pointer rounded-lg border border-gray-200 p-3 text-sm">
@@ -246,9 +241,10 @@ const OfferEditor = ({ r, onChanged }) => {
             <span><span className="font-medium text-gray-800">Also list this package publicly</span>
               <span className="block text-xs text-gray-500">Anyone can then find and book it at this price, and you can add photos in My Packages. Leave this off to keep it private to this client.</span></span>
           </label>
-          {!complete && (
+          {!complete && !stays.clash && !stays.soon && (f.make_public || stays.dates.length > 0) && (
             <p className={`text-xs rounded-lg p-3 ${f.make_public ? 'text-red-700 bg-red-50' : 'text-amber-800 bg-amber-50'}`}>
-              {f.make_public ? 'To list it publicly, add the' : 'You can send this now, but the client can only book and pay straight away once it has the'} travel dates, and the name and stars of each hotel.
+              {f.make_public ? 'To list it publicly, add the check-in and check-out dates, name and stars of each hotel.'
+                : `You can send this now, but the client can only book and pay straight away once it has the ${stays.dates.join(' and ')} check-in and check-out dates.`}
             </p>
           )}
         </>
@@ -268,6 +264,8 @@ const OfferEditor = ({ r, onChanged }) => {
           <button onClick={() => send(true)} disabled={busy} className="px-3 py-2 text-sm text-gray-500 hover:bg-gray-100 rounded-lg">Not for me</button>
         )}
       </div>
+      {!isLinked && stays.hotels.length > 0 && <p className="text-xs text-gray-500">Add the {stays.hotels.join(' and ')} hotel name and stars, or tick that you can't name it yet and say why.</p>}
+      {!isLinked && stays.noReason && <p className="text-xs text-gray-500">Tell the client why the hotel is not confirmed.</p>}
       {typing && !(Number(f.adult_price) > 0) && <p className="text-xs text-gray-500">Add an adult price to send your offer.</p>}
       {sent && <p role="status" className="flex items-center gap-2 text-sm font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4 flex-shrink-0" />{sent}</p>}
       {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
