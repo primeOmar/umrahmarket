@@ -141,11 +141,22 @@ const NO_WA = {
   no_phone: 'WhatsApp not sent: the client has no phone number',
   template: 'WhatsApp not sent: the reply template is not live',
   not_sent: 'No WhatsApp to the client on record',
+  opted_out: 'WhatsApp not sent: the client turned off WhatsApp messages',
   unknown: 'WhatsApp status could not be loaded',
 };
 
 /** Has the client opened this offer, and did our WhatsApp about it reach them? */
-function ClientReach({ x }) {
+function ClientReach({ x, requestId, onChanged }) {
+  const [sending, setSending] = useState(false);
+  const mail = x.clientEmail;
+  const resend = async () => {
+    setSending(true);
+    try {
+      const d = await api(`/${encodeURIComponent(requestId)}/offers/${encodeURIComponent(x.id)}/notify-client`, { method: 'POST' });
+      if (d.whatsapp && d.email) toast.success(d.message); else toast(d.message);
+      onChanged?.();
+    } catch (e) { toast.error(e.message); } finally { setSending(false); }
+  };
   const v = x.clientView;
   const w = x.clientWhatsapp;
   const word = w && (WA_WORD[w.status] || 'on its way');
@@ -163,6 +174,15 @@ function ClientReach({ x }) {
             <span>WhatsApp to client {word}, {ago(w.sentAt)}{w.count > 1 ? ` (${w.count} sent)` : ''}{word === 'failed' && w.error ? `: ${w.error}` : ''}</span>
           </p>
         ))}
+      {mail && (mail.error || mail.noEmail
+        ? <p className="flex items-center gap-1.5 text-red-600"><Mail className="h-3.5 w-3.5 flex-shrink-0" />{mail.error ? `Email to client failed: ${mail.error}` : 'Email not sent: the client has no email address'}</p>
+        : <p className={`flex items-center gap-1.5 ${mail.at ? 'text-emerald-700' : 'text-gray-500'}`} title={fullDate(mail.at)}><Mail className="h-3.5 w-3.5 flex-shrink-0" />{mail.at ? `Email sent to client ${ago(mail.at)}` : 'No email to the client on record'}</p>)}
+      {!x.clientDecision && w?.reason !== 'guest' && (
+        <button type="button" onClick={resend} disabled={sending}
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50 disabled:opacity-50">
+          {sending ? <Loader className="h-3 w-3 animate-spin" /> : <BellRing className="h-3 w-3" />} Send to client again (WhatsApp + email)
+        </button>
+      )}
     </div>
   );
 }
@@ -195,7 +215,7 @@ function agentLinks(x, request) {
   };
 }
 
-function AgentRow({ x, request }) {
+function AgentRow({ x, request, onChanged }) {
   const [showOffer, setShowOffer] = useState(false);
   const reply = request.responses.find((o) => o.id === x.id && o.status === 'responded');
   const [sending, setSending] = useState(false);
@@ -256,13 +276,13 @@ function AgentRow({ x, request }) {
         {links.tel && <a href={links.tel} className={icon} title={`Call ${x.agentPhone}`} aria-label="Call agent"><Phone className="h-3.5 w-3.5 text-gray-600" /></a>}
         {links.mail && <a href={links.mail} className={icon} title={`Email ${x.agentEmail}`} aria-label="Email agent"><Mail className="h-3.5 w-3.5 text-gray-600" /></a>}
       </div>
-      {reply && showOffer && <div className="mt-2 space-y-2"><ClientReach x={reply} /><OfferDetails x={reply} details={request.details} /></div>}
+      {reply && showOffer && <div className="mt-2 space-y-2"><ClientReach x={reply} requestId={request.id} onChanged={onChanged} /><OfferDetails x={reply} details={request.details} /></div>}
     </li>
   );
 }
 
 // One agent's offer: price and client status up front, the full offer on demand.
-function OfferCard({ x, details }) {
+function OfferCard({ x, details, requestId, onChanged }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="space-y-2 rounded-xl border border-gray-100 p-3">
@@ -277,7 +297,7 @@ function OfferCard({ x, details }) {
           {x.price != null && <span className="text-sm font-semibold text-gray-900">{money(x.price, x.offer?.currency)} <span className="text-[11px] font-normal text-gray-400">/ adult</span></span>}
         </div>
       </div>
-      <ClientReach x={x} />
+      <ClientReach x={x} requestId={requestId} onChanged={onChanged} />
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
         className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline">
         {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}{open ? 'Hide full offer' : 'See full offer'}
@@ -288,7 +308,7 @@ function OfferCard({ x, details }) {
 }
 
 // Every agent the request was sent to, with how far each one got.
-function SentToList({ recipients = [], request }) {
+function SentToList({ recipients = [], request, onChanged }) {
   const [show, setShow] = useState('all');
   const [q, setQ] = useState('');
   const counts = useMemo(() => recipients.reduce((m, x) => ({ ...m, [x.status]: (m[x.status] || 0) + 1 }), {}), [recipients]);
@@ -320,14 +340,14 @@ function SentToList({ recipients = [], request }) {
         )}
       </div>
       <ul className="max-h-96 divide-y divide-gray-50 overflow-y-auto">
-        {list.map((x) => <AgentRow key={x.id} x={x} request={request} />)}
+        {list.map((x) => <AgentRow key={x.id} x={x} request={request} onChanged={onChanged} />)}
         {!list.length && <li className="px-3 py-4 text-center text-xs text-gray-400">No agents match.</li>}
       </ul>
     </div>
   );
 }
 
-function RequestCard({ r, isNew }) {
+function RequestCard({ r, isNew, onChanged }) {
   const [open, setOpen] = useState(false);
   const [resending, setResending] = useState(false);
   const [showAgents, setShowAgents] = useState(false);
@@ -382,14 +402,14 @@ function RequestCard({ r, isNew }) {
       {showAgents && (
         <div className="mt-3">
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Sent to</p>
-          <SentToList recipients={r.recipients} request={r} />
+          <SentToList recipients={r.recipients} request={r} onChanged={onChanged} />
         </div>
       )}
 
       {offers.length > 0 && (
         <div className="mt-3">
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Offers</p>
-          <ul className="space-y-2">{offers.map((x) => <OfferCard key={x.id} x={x} details={r.details} />)}</ul>
+          <ul className="space-y-2">{offers.map((x) => <OfferCard key={x.id} x={x} details={r.details} requestId={r.id} onChanged={onChanged} />)}</ul>
         </div>
       )}
 
@@ -504,7 +524,7 @@ export default function CustomRequestsAdminTab() {
         <>
           <p className="flex items-center gap-1 text-xs text-gray-400"><CheckCircle className="h-3.5 w-3.5" />{shown.length} request{shown.length === 1 ? '' : 's'}</p>
           <ul className="grid gap-3 xl:grid-cols-2">
-            {shown.map((r) => <RequestCard key={r.id} r={r} isNew={new Date(r.createdAt).getTime() > seenAt} />)}
+            {shown.map((r) => <RequestCard key={r.id} r={r} onChanged={load} isNew={new Date(r.createdAt).getTime() > seenAt} />)}
           </ul>
         </>
       )}
