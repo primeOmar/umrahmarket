@@ -1,173 +1,73 @@
-// BlogListPage.jsx
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Newspaper, AlertCircle, RefreshCw, Calendar, Eye } from 'lucide-react';
+// /blog: the newest story large, then the rest.
+import React, { useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { request } from '../api';
 import Seo from './Seo';
+import BlogCard from '../blog/BlogCard';
 
-const SITE_ORIGIN = typeof window !== 'undefined' ? window.location.origin : 'https://www.umrahmarket.net';
-
-const CATEGORIES = ['All', 'News', 'Guides', 'Umrah Tips', 'Hajj Tips', 'Agent Spotlights'];
-
-const fallbackImage =
-  'https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?auto=format&fit=crop&w=800&q=80';
-
-const formatDate = (d) =>
-  d ? new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-
-const PostCard = ({ post, onClick }) => {
-  const [imgError, setImgError] = useState(false);
-  return (
-    <div
-      onClick={onClick}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}
-      className="group cursor-pointer bg-white rounded-2xl overflow-hidden border border-gray-100 hover:border-emerald-200 hover:shadow-lg hover:shadow-emerald-50 transition-all duration-300"
-    >
-      <div className="h-44 overflow-hidden bg-gray-100">
-        <img
-          src={imgError ? fallbackImage : (post.cover_image_url || fallbackImage)}
-          alt={post.title}
-          onError={() => setImgError(true)}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-          loading="lazy"
-        />
-      </div>
-      <div className="p-5">
-        <span className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wide">{post.category}</span>
-        <h3 className="font-semibold text-gray-900 text-base mt-1.5 mb-1.5 line-clamp-2 group-hover:text-emerald-700 transition-colors">
-          {post.title}
-        </h3>
-        {post.excerpt && <p className="text-sm text-gray-500 line-clamp-2 mb-3">{post.excerpt}</p>}
-        <div className="flex items-center gap-3 text-xs text-gray-400 pt-3 border-t border-gray-50">
-          <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{formatDate(post.published_at)}</span>
-          <span className="flex items-center gap-1"><Eye className="h-3.5 w-3.5" />{post.view_count ?? 0}</span>
-        </div>
-      </div>
-    </div>
-  );
+const URL = 'https://www.umrahmarket.net/blog';
+const ABOUT = 'News, guides and tips for Umrah and Hajj pilgrims travelling from Kenya.';
+const PAGE = 20;
+const fetchPage = async (offset) => {
+  const { data } = await request({ method: 'get', url: '/blog', params: { limit: PAGE, offset } });
+  return Array.isArray(data) ? data : data?.data || [];
 };
 
-// initialPosts comes from Vike's pages/+data.js server-side loader — only
-// populated when this is the very first render of '/blog' coming straight
-// from the server (same convention initialAgents already uses). Every
-// client-side navigation into this page leaves it null, so behavior there
-// is 100% unchanged from before.
+// initialPosts: server-rendered on a first visit (pages/+data.js).
 const BlogListPage = ({ initialPosts = null }) => {
-  const navigate = useNavigate();
-  const [posts, setPosts] = useState(initialPosts || []);
-  const [loading, setLoading] = useState(!initialPosts);
-  const [error, setError] = useState(null);
+  const [posts, setPosts] = useState(initialPosts);
+  const [more, setMore] = useState((initialPosts?.length || 0) >= PAGE);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [category, setCategory] = useState('All');
 
-  const fetchPosts = async () => {
-    setLoading(true);
-    setError(null);
+  const load = async (offset) => {
+    setBusy(true);
+    setFailed(false);
     try {
-      const res = await request({ method: 'get', url: '/blog' });
-      const list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
-      setPosts(list);
-    } catch (err) {
-      setError(err.message || 'Failed to load posts');
-    } finally {
-      setLoading(false);
-    }
+      const next = await fetchPage(offset);
+      setPosts((old) => (offset ? [...old, ...next.filter((n) => !old.some((o) => o.id === n.id))] : next));
+      setMore(next.length >= PAGE);
+    } catch { setFailed(true); }
+    setBusy(false);
   };
+  // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect
+  useEffect(() => { if (!initialPosts) load(0); }, []);
 
-  useEffect(() => {
-    // Skip the initial fetch when Vike's SSR loader already seeded posts —
-    // same reasoning App.jsx uses for initialPackages/initialAgents.
-    if (!initialPosts) fetchPosts();
-  }, []);
-
-  const filtered = category === 'All' ? posts : posts.filter((p) => p.category === category);
+  const categories = ['All', ...new Set((posts || []).map((p) => p.category).filter(Boolean))];
+  const shown = (posts || []).filter((p) => category === 'All' || p.category === category);
+  const [first, ...rest] = shown;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Seo
-        title="Umrah & Hajj News, Guides and Tips | UmrahMarket Blog"
-        description="News, updates, guides, and practical tips for Umrah and Hajj pilgrims travelling from Kenya."
-        canonical={`${SITE_ORIGIN}/blog`}
-        jsonLd={{
-          '@context': 'https://schema.org',
-          '@type': 'CollectionPage',
-          name: 'UmrahMarket Blog',
-          description: 'News, updates, guides, and practical tips for Umrah and Hajj pilgrims travelling from Kenya.',
-          url: `${SITE_ORIGIN}/blog`,
-        }}
-      />
+    <main className="min-h-screen bg-white">
+      <Seo title="Umrah & Hajj News, Guides and Tips | UmrahMarket Blog" description={ABOUT} canonical={URL}
+        jsonLd={{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'UmrahMarket Blog', description: ABOUT, url: URL }} />
+      <div className="mx-auto max-w-6xl px-5 pb-20 pt-10 sm:pt-14">
+        <h1 className="text-4xl font-extrabold tracking-tight text-gray-900 sm:text-5xl">The UmrahMarket Blog</h1>
+        <p className="mt-3 max-w-xl text-lg text-gray-600">{ABOUT}</p>
 
-      <div className="bg-white border-b border-gray-100">
-        <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-8">
-          <div className="flex items-center gap-2 mb-1">
-            <Newspaper className="h-5 w-5 text-emerald-600" />
-            <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Blog</h1>
-          </div>
-          <p className="text-sm text-gray-500 mb-4">
-            News, guides, and tips for Umrah &amp; Hajj pilgrims from Kenya.
-          </p>
-
-          <div className="flex flex-wrap gap-2">
-            {CATEGORIES.map((c) => (
-              <button
-                key={c}
-                onClick={() => setCategory(c)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                  category === c
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-gray-50 text-gray-600 hover:bg-gray-100 border border-gray-200'
-                }`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="container mx-auto px-4 sm:px-6 py-6">
-        {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="animate-pulse bg-white rounded-2xl overflow-hidden border border-gray-100">
-                <div className="h-44 bg-gray-200" />
-                <div className="p-5">
-                  <div className="h-3 bg-gray-200 rounded w-1/4 mb-3" />
-                  <div className="h-4 bg-gray-200 rounded w-4/5 mb-2" />
-                  <div className="h-3 bg-gray-200 rounded w-3/5" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : error ? (
-          <div className="flex flex-col items-center justify-center py-24 text-center">
-            <div className="bg-red-50 border border-red-200 rounded-2xl p-10 max-w-sm w-full">
-              <AlertCircle className="h-10 w-10 text-red-400 mx-auto mb-3" />
-              <p className="text-sm font-medium text-red-700 mb-1">Failed to load posts</p>
-              <p className="text-xs text-red-500 mb-4">{error}</p>
-              <button
-                onClick={fetchPosts}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 transition-colors"
-              >
-                <RefreshCw className="h-4 w-4" />Retry
-              </button>
-            </div>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="text-center py-20">
-            <Newspaper className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-500 text-sm">No posts in this category yet.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filtered.map((post) => (
-              <PostCard key={post.id} post={post} onClick={() => navigate(`/blog/${post.slug}`)} />
+        {categories.length > 2 && (
+          <div className="mt-7 flex gap-6 overflow-x-auto border-b border-gray-200">
+            {categories.map((c) => (
+              <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
+                className={`-mb-px flex-shrink-0 border-b-2 pb-3 text-sm font-semibold ${category === c ? 'border-emerald-700 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-900'}`}>{c}</button>
             ))}
           </div>
         )}
+
+        <div className="mt-9">
+          {first && <BlogCard key={first.id} post={first} big />}
+          {rest.length > 0 && <div className="mt-14 grid gap-x-8 gap-y-12 border-t border-gray-200 pt-12 sm:grid-cols-2 lg:grid-cols-3">{rest.map((p) => <BlogCard key={p.id} post={p} />)}</div>}
+          {!posts && !failed && <div className="aspect-[16/9] animate-pulse rounded-2xl bg-gray-200 lg:w-3/5" aria-label="Loading" />}
+          {posts && !shown.length && <p className="py-16 text-center text-gray-600">No articles yet. Please check back soon.</p>}
+          {failed && (
+            <p role="alert" className="py-10 text-center text-gray-700">We could not load the articles.{' '}
+              <button type="button" onClick={() => load(posts?.length || 0)} className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 underline"><RefreshCw className="h-4 w-4" /> Try again</button></p>
+          )}
+          {more && !failed && <p className="mt-12 text-center"><button type="button" disabled={busy} onClick={() => load(posts.length)} className="rounded-full border border-gray-300 px-6 py-3 text-sm font-semibold text-gray-800 hover:border-gray-500 disabled:opacity-60">{busy ? 'Loading…' : 'Show more articles'}</button></p>}
+        </div>
       </div>
-    </div>
+    </main>
   );
 };
 

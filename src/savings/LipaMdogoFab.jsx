@@ -27,6 +27,7 @@ export default function LipaMdogoFab({ currentUser, onAuthSuccess }) {
   const isClient = currentUser?.role === 'client';
   const hidden =
     currentUser?.role === 'agent' ||
+    location.pathname.startsWith('/blog/') || // it would cover the words while reading
     HIDDEN_PREFIXES.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`));
 
   // Light balance fetch for signed-in pilgrims (shown in the slide-out card).

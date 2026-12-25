@@ -24,6 +24,7 @@
     "react-markdown": "^10.1.0",
     "react-router-dom": "^7.13.0",
     "recharts": "^3.10.1",
+    "remark-gfm": "^4.0.1",
     "tesseract.js": "^7.0.0",
     "vike": "^0.4.260",
     "vike-react": "^0.6.25",

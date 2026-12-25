@@ -34,6 +34,7 @@ const FIXED_ROUTES = [
   { path: '/lipa-mdogo-mdogo', changefreq: 'monthly', priority: '0.8' },
   { path: '/experiences', changefreq: 'monthly', priority: '0.6' },
   { path: '/verified', changefreq: 'monthly', priority: '0.6' },
+  { path: '/blog', changefreq: 'daily', priority: '0.8' },
   { path: '/umrah-waitlist', changefreq: 'monthly', priority: '0.8' },
   { path: '/privacy-policy', changefreq: 'yearly', priority: '0.3' },
   { path: '/terms', changefreq: 'yearly', priority: '0.3' },
@@ -113,6 +114,14 @@ async function buildSitemapXml() {
       const lastmod = agent.updated_at ? new Date(agent.updated_at).toISOString().slice(0, 10) : null;
       entries.push(urlEntry(`${SITE_ORIGIN}/agents/${agent.id}`, 'weekly', '0.7', lastmod));
     }
+  }
+
+  // 5. Published blog posts
+  const { data: posts, error: blogError } = await supabase
+    .from('blog_posts').select('slug, updated_at, published_at').eq('status', 'published');
+  if (blogError) console.error('[sitemap] failed to fetch blog posts:', blogError.message);
+  for (const post of posts || []) {
+    entries.push(urlEntry(`${SITE_ORIGIN}/blog/${post.slug}`, 'monthly', '0.7', String(post.updated_at || post.published_at || '').slice(0, 10) || null));
   }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
