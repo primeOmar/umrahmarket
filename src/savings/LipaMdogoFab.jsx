@@ -13,7 +13,7 @@ import { getSavingsSummary, fmtKes, SAVINGS_PATH } from './savingsApi';
 
 const HIDDEN_PREFIXES = [
   '/agent', '/superadmin', '/payment', '/auth', '/lipa-mdogo-mdogo',
-  '/reset-password', '/verify-email',
+  '/reset-password', '/verify-email', '/privacy-policy', '/terms', '/cookie-policy', '/umrah-waitlist',
 ];
 
 export default function LipaMdogoFab({ currentUser, onAuthSuccess }) {

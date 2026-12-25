@@ -34,6 +34,10 @@ const FIXED_ROUTES = [
   { path: '/lipa-mdogo-mdogo', changefreq: 'monthly', priority: '0.8' },
   { path: '/experiences', changefreq: 'monthly', priority: '0.6' },
   { path: '/verified', changefreq: 'monthly', priority: '0.6' },
+  { path: '/umrah-waitlist', changefreq: 'monthly', priority: '0.8' },
+  { path: '/privacy-policy', changefreq: 'yearly', priority: '0.3' },
+  { path: '/terms', changefreq: 'yearly', priority: '0.3' },
+  { path: '/cookie-policy', changefreq: 'yearly', priority: '0.3' },
 ];
 
 // Simple in-memory cache. Serverless functions can cold-start and lose

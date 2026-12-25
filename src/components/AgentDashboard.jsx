@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { format, isToday, isYesterday, formatDistanceToNow } from 'date-fns';
 import CreatePackageModal from './agent/packages/creation/CreatePackageModal';
+import DeleteAccount from './DeleteAccount';
 import PackagesTab from './agent/packages/display/PackagesTab';
 import { useMessages, useAgentConversations } from '../hooks/useMessages';
 import { useAgentClients } from '../hooks/useAgentClients';
@@ -3188,6 +3189,8 @@ const AgentDashboard = ({ user, onLogout }) => {
                   the content that shows on the agent's public profile page
                   and is meant to build trust and drive package bookings. */}
               <AgentProfileSettings logoUrl={logoUrl} onLogoUpdated={applyLogoUrl} />
+
+              <DeleteAccount agent email={profile?.email || user?.email} />
 
               {/* <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
                 <div className="p-6 border-b border-gray-200">

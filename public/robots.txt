@@ -5,7 +5,8 @@ Disallow: /agent/dashboard
 Disallow: /superadmin/
 Disallow: /auth/
 Disallow: /payment/
-Disallow: /verify-email
+Disallow: /verify-email
+Disallow: /umrah-waitlist/open/
 
 # Explicitly allowed AI crawlers/agents (covered by the wildcard rule above
 # too, but listed by name on purpose: some CDN/WAF "block AI bots" toggles

@@ -14,10 +14,11 @@ export default function WaitlistOverviewCard({ onOpen, darkMode }) {
 
   const { entry, passports } = state;
   const total = entry ? entry.adults + entry.children + entry.infants : 0;
+  const fits = (state.packages || []).filter((p) => p.inBudget).length;
   const usable = passports.filter((p) => p.status !== 'rejected').length;
   const [title, text] = !entry ? ['Join the Umrah waiting list', 'Save your passport and budget, and we will message you when Umrah reopens.']
     : [entry.reopenedNotifiedAt ? 'Umrah is open again: see your packages' : 'You are on the Umrah waiting list',
-      `${whenLabel(entry.travelWhen)}, ${travellersText(entry)}, ${money(entry.budgetAmount, entry.budgetCurrency)} per adult. ${usable ? `${usable} of ${total} passport${total === 1 ? '' : 's'} saved.` : 'Add your passport to finish.'}`];
+      `${whenLabel(entry.travelWhen)}, ${travellersText(entry)}, ${money(entry.budgetAmount, entry.budgetCurrency)} per adult. ${usable ? `${usable} of ${total} passport${total === 1 ? '' : 's'} saved.` : 'Add your passport to finish.'}${fits ? ` See ${fits === 1 ? 'a package' : `${fits} packages`} within your budget.` : ''}`];
 
   return (
     <button type="button" onClick={onOpen} className={`flex w-full items-center gap-4 rounded-2xl border p-4 text-left transition hover:shadow-md ${darkMode ? 'border-gray-800 bg-gray-900' : 'border-emerald-200 bg-emerald-50'}`}>

@@ -6,8 +6,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle, Loader2, Mail, Pencil } from 'lucide-react';
 import PassportScanCard from './PassportScanCard';
-import { resendVerificationEmail } from '../api';
-import { apiMessage, createPassword, day, getWaitlist, joinWaitlist, leaveWaitlist, money, monthOptions, saveWaitlist, travellerLabel, travellersText, whenLabel } from './waitlistApi';
+import { apiMessage, checkPhoneCode, createPassword, day, getWaitlist, joinWaitlist, leaveWaitlist, money, monthOptions, requestWaitlistLink, saveWaitlist, sendPhoneCode, travellerLabel, travellersText, whenLabel } from './waitlistApi';
 
 const DIAL = [['254', 'KE'], ['255', 'TZ'], ['252', 'SO'], ['256', 'UG'], ['250', 'RW'], ['257', 'BI'], ['251', 'ET'], ['253', 'DJ'], ['211', 'SS'], ['971', 'AE'], ['966', 'SA'], ['974', 'QA'], ['968', 'OM'], ['44', 'UK'], ['1', 'US/CA']];
 function splitPhone(phone) {
@@ -22,6 +21,8 @@ const joinPhone = (dial, number) => (number.trim().startsWith('+') ? number : `+
 // What a guest typed before we found they already have an account: still
 // there after they sign in, so nothing is typed twice.
 let unsent = null;
+// Numbers proven with a code in this visit: { phone, proof }, never asked twice.
+let proven = null;
 
 function EntryForm({ entry, user, onSaved, onCancel, darkMode, guest, onSignIn }) {
   const [[dial, number], setPhone] = useState(() => (!entry && unsent?.phone) || splitPhone(entry?.phone || user?.phone));
@@ -40,20 +41,31 @@ function EntryForm({ entry, user, onSaved, onCancel, darkMode, guest, onSignIn }
   // A month chosen long ago may have passed: keep it visible until they pick another.
   const past = /^\d/.test(form.travelWhen) && !months.some(([v]) => v === form.travelWhen);
 
-  const submit = async (e) => {
+  const phone = joinPhone(dial, number);
+  const [confirming, setConfirming] = useState(false);
+  const submit = (e) => {
     e.preventDefault();
+    // Messages to this number carry passport names and a link that signs in,
+    // so a new or changed number is checked with them first.
+    if (phone !== entry?.phone && phone !== proven?.phone) setConfirming(true);
+    else save();
+  };
+  const save = async () => {
+    setConfirming(false);
     setBusy(true);
     setError('');
     setHasAccount(false);
     try {
       onSaved(await (guest ? joinWaitlist : saveWaitlist)({
         ...form, adults: Number(form.adults), children: Number(form.children), infants: Number(form.infants),
-        budgetAmount: Number(String(form.budgetAmount).replace(/[,\s]/g, '')), phone: joinPhone(dial, number),
+        budgetAmount: Number(String(form.budgetAmount).replace(/[,\s]/g, '')), phone,
+        phoneProof: proven?.phone === phone ? proven.proof : undefined,
       }));
       unsent = null;
     } catch (err) {
       setError(apiMessage(err, 'We could not save your details. Please try again.'));
       const code = err?.response?.data?.code || err?.data?.code;
+      if (code === 'PHONE_CODE_REQUIRED') { proven = null; setConfirming(true); } // the proof ran out
       if (['EMAIL_EXISTS', 'CONFIRM_SENT'].includes(code)) { unsent = { form, phone: [dial, number] }; setHasAccount(code === 'EMAIL_EXISTS'); }
       setBusy(false);
     }
@@ -120,7 +132,7 @@ function EntryForm({ entry, user, onSaved, onCancel, darkMode, guest, onSignIn }
           </select>
           <input id="wl-phone" type="tel" required className={input} value={number} onChange={(e) => setPhone([dial, e.target.value])} placeholder="712 345 678" />
         </div>
-        <p className={hint}>Another country? Type the number starting with +.</p>
+        <p className={hint}>Another country? Type the number starting with +. Use your own number: our messages to it open your account.</p>
       </div>
 
       <div>
@@ -135,9 +147,14 @@ function EntryForm({ entry, user, onSaved, onCancel, darkMode, guest, onSignIn }
       {!entry && (
         <label className={`flex items-start gap-2.5 text-sm ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
           <input type="checkbox" required checked={form.consent} onChange={set('consent')} className="mt-0.5 h-4 w-4 flex-shrink-0 accent-emerald-600" />
-          UmrahMarket may keep my details and passport for the waiting list, and message me by WhatsApp and email when Umrah reopens. I can leave and delete them at any time.
+          <span>
+            UmrahMarket may keep my details and passport for the waiting list, and message me by WhatsApp and email when Umrah reopens. I can leave and delete them at any time. I agree to the{' '}
+            <a href="/terms" target="_blank" rel="noopener" className="font-medium underline">Terms</a> and{' '}
+            <a href="/privacy-policy" target="_blank" rel="noopener" className="font-medium underline">Privacy Policy</a>.
+          </span>
         </label>
       )}
+      {confirming && <ConfirmNumber phone={phone} email={guest ? form.email : null} onProven={save} onChange={() => { setConfirming(false); setTimeout(() => document.getElementById('wl-phone')?.focus(), 0); }} />}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}{hasAccount && <> <button type="button" onClick={onSignIn} className="font-semibold underline">Sign in</button></>}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
@@ -149,20 +166,123 @@ function EntryForm({ entry, user, onSaved, onCancel, darkMode, guest, onSignIn }
   );
 }
 
-/** Unconfirmed account: which email to open, and a way to get the link again. */
-function ConfirmEmail({ email }) {
-  const [state, setState] = useState('idle'); // idle | sending | sent | failed
-  const resend = async () => {
-    setState('sending');
-    try { await resendVerificationEmail(email); setState('sent'); } catch { setState('failed'); }
+/** "+254722000111" → "+254 722 000 111", easier to check. */
+function spacedPhone(phone) {
+  const digits = String(phone).replace(/\D/g, '');
+  const dial = DIAL.find(([d]) => digits.startsWith(d))?.[0] || '';
+  return `+${[dial, ...(digits.slice(dial.length).match(/\d{1,3}/g) || [])].filter(Boolean).join(' ')}`;
+}
+
+/** Is this number yours? Then a code sent to it on WhatsApp proves it. */
+function ConfirmNumber({ phone, email, onProven, onChange }) {
+  const [step, setStep] = useState('ask'); // ask | code
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [wait, setWait] = useState(0); // seconds until another code may be sent
+  useEffect(() => {
+    const esc = (e) => { if (e.key === 'Escape') onChange(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  });
+  useEffect(() => {
+    if (wait <= 0) return undefined;
+    const t = setTimeout(() => setWait((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  const attempt = async (fn, fallback) => {
+    setBusy(true);
+    setError('');
+    try { await fn(); } catch (err) { setError(apiMessage(err, fallback)); }
+    setBusy(false);
+  };
+  const send = () => attempt(async () => {
+    const { required } = await sendPhoneCode(phone);
+    if (!required) { onProven(); return; }
+    setStep('code');
+    setCode('');
+    setWait(45);
+  }, 'We could not send the code. Please try again.');
+  const check = () => attempt(async () => {
+    const { proof } = await checkPhoneCode(phone, code);
+    proven = { phone, proof };
+    onProven();
+  }, 'We could not check the code. Please try again.');
+
+  const main = 'flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60';
+  return (
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="wl-check-title">
+      <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-gray-900 shadow-xl">
+        <h3 id="wl-check-title" className="text-lg font-bold">{step === 'ask' ? 'Is this your WhatsApp number?' : 'Enter the code from WhatsApp'}</h3>
+        <p className="mt-3 break-words text-2xl font-bold text-emerald-700">{spacedPhone(phone)}</p>
+        {step === 'ask' ? (
+          <>
+            {email && <p className="mt-1 break-all text-sm text-gray-700">Email: <strong>{email}</strong></p>}
+            <p className="mt-3 text-sm text-gray-700">
+              We send private messages here, and they can include a link that opens your account. If {email ? 'the number or email' : 'the number'} is wrong, someone else could see your details and passports.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-sm text-gray-700">We sent a code to this number on WhatsApp. It proves the number is yours.</p>
+            <label htmlFor="wl-code" className="mt-4 block text-sm font-medium">Code</label>
+            {/* Not a <form>: this box sits inside the waiting-list form. */}
+            <input id="wl-code" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!busy && code.length >= 4) check(); } }}
+              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-center text-xl font-semibold tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </>
+        )}
+        {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+        <div className="mt-5 space-y-2">
+          {step === 'ask'
+            ? <button type="button" autoFocus disabled={busy} onClick={send} className={main}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {email ? 'Both are correct, send the code' : 'Yes, send the code'}</button>
+            : <button type="button" disabled={busy || code.length < 4} onClick={check} className={main}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} Confirm my number</button>}
+          <button type="button" onClick={onChange} className="w-full rounded-xl border border-gray-300 py-3 font-semibold text-gray-800 hover:bg-gray-50">Go back and change</button>
+          {step === 'code' && <button type="button" disabled={busy || wait > 0} onClick={send} className="w-full py-2 text-sm font-semibold text-emerald-700 disabled:text-gray-500">{wait > 0 ? `Send another code in ${wait}s` : 'Send another code'}</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Joined before codes existed: prove the number they already gave. */
+function ProveNumber({ entry, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const save = async () => {
+    setOpen(false);
+    setError('');
+    try { onSaved(await saveWaitlist({ ...entry, consent: true, phoneProof: proven?.proof })); }
+    catch (err) { setError(apiMessage(err, 'We could not save this. Please try again.')); }
   };
   return (
     <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-      <p className="flex items-center gap-2 text-base font-semibold"><Mail className="h-5 w-5 flex-shrink-0" /> Check your email to confirm your account</p>
-      <p className="mt-1">We sent a link to <strong className="break-all">{email}</strong>. Open it to see your waiting list in your dashboard. Check your spam folder too.</p>
+      <p className="text-base font-semibold">Confirm your WhatsApp number</p>
+      <p className="mt-1">We will send a code to <strong>{spacedPhone(entry.phone)}</strong>, so that your private messages reach you and nobody else. Wrong number? Change it under "Your plan".</p>
+      <button type="button" onClick={() => setOpen(true)} className="mt-3 rounded-xl bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-700">Confirm my number</button>
+      {error && <p role="alert" className="mt-2 text-red-700">{error}</p>}
+      {open && <ConfirmNumber phone={entry.phone} onProven={save} onChange={() => setOpen(false)} />}
+    </section>
+  );
+}
+
+/** Unconfirmed account: which email to open, and a way to get the link again. */
+function ConfirmEmail({ email, phone }) {
+  const [state, setState] = useState('idle'); // idle | sending | sent | failed
+  const resend = async () => {
+    setState('sending');
+    try { await requestWaitlistLink(email); setState('sent'); } catch { setState('failed'); }
+  };
+  return (
+    <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+      <p className="flex items-center gap-2 text-base font-semibold"><Mail className="h-5 w-5 flex-shrink-0" /> Open your account</p>
+      <p className="mt-1">We sent a link to <strong className="break-all">{email}</strong>{phone && <> and to <strong>{phone}</strong> on WhatsApp</>}. Tap it once to activate your account and see your waiting list in your dashboard. Check your spam folder too.</p>
       {state === 'sent' ? <p role="status" className="mt-2 font-semibold">We have sent a new link. It can take a minute to arrive.</p> : (
-        <button type="button" onClick={resend} disabled={state === 'sending'} className="mt-2 font-semibold underline disabled:opacity-60">{state === 'sending' ? 'Sending…' : 'Send the link again'}</button>
+        <button type="button" onClick={resend} disabled={state === 'sending'} className="mt-2 font-semibold underline disabled:opacity-60">{state === 'sending' ? 'Sending…' : 'Email me the link again'}</button>
       )}
+      <p className="mt-2">Wrong WhatsApp number? Change it under "Your plan" now. Links already sent will stop working.</p>
       {state === 'failed' && <p role="alert" className="mt-2 text-red-700">We could not send it. Please try again in a minute.</p>}
     </section>
   );
@@ -197,13 +317,31 @@ function CreatePassword({ email, onDone, darkMode }) {
   );
 }
 
-function Packages({ packages, darkMode }) {
+/** Packages on sale now: within the budget first, then others above it. */
+function Packages({ packages, open, darkMode }) {
+  const fits = packages.filter((p) => p.inBudget);
+  const over = packages.filter((p) => !p.inBudget);
+  const heading = `font-semibold ${darkMode ? 'text-white' : 'text-gray-900'}`;
+  const muted = `mt-1 text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`;
+  return (
+    <section className="space-y-5">
+      <div>
+        <h3 className={heading}>Packages within your budget</h3>
+        {fits.length ? <PackageList packages={fits} open={open} darkMode={darkMode} /> : <p className={muted}>None yet. Agents add new packages often, so check back soon.</p>}
+      </div>
+      {over.length > 0 && (
+        <div>
+          <h3 className={heading}>Packages above your budget</h3>
+          <PackageList packages={over} open={open} darkMode={darkMode} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PackageList({ packages, open, darkMode }) {
   const box = darkMode ? 'border-gray-700 bg-gray-800 text-white' : 'border-gray-200 bg-white text-gray-900';
   return (
-    <section>
-      <h3 className={`font-semibold ${darkMode ? 'text-white' : 'text-gray-900'}`}>
-        {!packages.length ? 'Agents are adding their new packages. Check back soon.' : packages[0].inBudget ? 'Packages within your budget' : 'Nothing is within your budget yet. These are the closest.'}
-      </h3>
       <ul className="mt-3 grid gap-3 sm:grid-cols-2">
         {packages.map((p) => (
           <li key={p.id} className={`flex gap-3 rounded-2xl border p-3 ${box}`}>
@@ -212,11 +350,31 @@ function Packages({ packages, darkMode }) {
               <Link to={`/package/${p.id}`} className="line-clamp-2 text-sm font-semibold hover:underline">{p.name}</Link>
               <p className="mt-0.5 text-sm"><strong>${Number(p.priceUsd).toLocaleString('en-US')}</strong> per adult</p>
               <p className="text-xs text-gray-500">{[p.duration && `${p.duration} days`, p.availableFrom && `departs ${day(p.availableFrom)}`].filter(Boolean).join(', ')}</p>
-              <Link to={`/client/dashboard?bookPackage=${p.id}`} className="mt-2 inline-block rounded-lg bg-emerald-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700">Book</Link>
+              {open
+                ? <Link to={`/client/dashboard?bookPackage=${p.id}`} className="mt-2 inline-block rounded-lg bg-emerald-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700">Book</Link>
+                : <Link to={`/package/${p.id}`} className="mt-2 inline-block text-sm font-semibold text-emerald-600 underline">View package</Link>}
             </div>
           </li>
         ))}
       </ul>
+  );
+}
+
+/** Where they are: joined → account → passports → Umrah reopens. */
+function Progress({ steps, darkMode }) {
+  const next = steps.findIndex(([, done]) => !done);
+  return (
+    <section>
+      <h3 className={`font-semibold ${darkMode ? 'text-white' : 'text-gray-900'}`}>Your progress</h3>
+      <ol className={`mt-3 space-y-3 rounded-2xl border p-4 text-sm ${darkMode ? 'border-gray-700 bg-gray-800 text-gray-300' : 'border-gray-200 bg-white text-gray-700'}`}>
+        {steps.map(([label, done], i) => (
+          <li key={label} className="flex items-center gap-3" aria-current={i === next ? 'step' : undefined}>
+            {done ? <CheckCircle className="h-5 w-5 flex-shrink-0 text-emerald-600" aria-label="Done:" />
+              : <span className={`h-5 w-5 flex-shrink-0 rounded-full border-2 ${i === next ? 'border-emerald-600' : 'border-gray-300'}`} />}
+            <span className={i === next ? 'font-semibold' : ''}>{label}</span>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
@@ -294,7 +452,7 @@ export default function WaitlistTab({ user, darkMode = false, onPhoneSaved, gues
     ['When', whenLabel(entry.travelWhen)],
     ['Travellers', travellersText(entry)],
     ['Budget per adult', money(entry.budgetAmount, entry.budgetCurrency)],
-    ['WhatsApp', entry.phone],
+    ['WhatsApp', entry.phoneProven ? `${spacedPhone(entry.phone)} (confirmed)` : spacedPhone(entry.phone)],
     entry.departureCity && ['Travelling from', entry.departureCity],
     entry.notes && ['Notes', entry.notes],
   ].filter(Boolean);
@@ -314,10 +472,19 @@ export default function WaitlistTab({ user, darkMode = false, onPhoneSaved, gues
       </div>
       {notice && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{notice}</p>}
 
-      {account && !account.confirmed && usable > 0 && <ConfirmEmail email={account.email} />}
+      {account && !account.confirmed && usable > 0 && <ConfirmEmail email={account.email} phone={account.linkOnWhatsApp ? entry.phone : null} />}
+      {account?.codesReady && !entry.phoneProven && !editing && <ProveNumber entry={entry} onSaved={saved} />}
       {account?.confirmed && account.needsPassword && <CreatePassword email={account.email} darkMode={darkMode} onDone={() => setState((s) => ({ ...s, account: { ...s.account, needsPassword: false } }))} />}
 
-      {entry.reopenedNotifiedAt && <Packages packages={packages} darkMode={darkMode} />}
+      <Progress darkMode={darkMode} steps={[
+        ['Your details are saved', true],
+        ...(account ? [[account.confirmed ? 'Your account is active' : 'Activate your account', !!account.confirmed]] : []),
+        [`${usable} of ${total} passport${total === 1 ? '' : 's'} saved`, usable >= total],
+        [entry.reopenedNotifiedAt ? 'Umrah is open again' : 'Umrah reopens, and we message you', !!entry.reopenedNotifiedAt],
+        ['Choose a package and book', false],
+      ]} />
+
+      {entry.reopenedNotifiedAt && <Packages open packages={packages} darkMode={darkMode} />}
 
       <section>
         <h3 className={`font-semibold ${text}`}>Passports</h3>
@@ -344,6 +511,8 @@ export default function WaitlistTab({ user, darkMode = false, onPhoneSaved, gues
           )}
         </div>
       </section>
+      {!entry.reopenedNotifiedAt && account?.confirmed && <Packages packages={packages} darkMode={darkMode} />}
+
       <button type="button" onClick={leave} className="text-sm text-red-600 hover:underline">Leave the waiting list and delete my details</button>
     </div>
   );

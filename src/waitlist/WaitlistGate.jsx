@@ -3,7 +3,7 @@
 // The dashboard stays locked until the email is confirmed, so all of that
 // happens here. Pilgrims with a confirmed account go to their dashboard.
 import React, { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import AuthModal from '../components/AuthModal';
 import { userStore } from '../api';
@@ -13,7 +13,8 @@ import WaitlistTab from './WaitlistTab';
 import { WAITLIST_PAGE, WAITLIST_TAB } from './waitlistApi';
 
 export default function WaitlistGate({ authReady, currentUser, onAuthSuccess }) {
-  const [auth, setAuth] = useState(null); // 'register' | 'login'
+  // An old link from our message sends people here to sign in.
+  const [auth, setAuth] = useState(useLocation().state?.signIn ? 'login' : null); // 'register' | 'login'
   const open = (type) => { setPostAuthRedirect(WAITLIST_PAGE); setAuth(type); };
   const close = () => { clearPostAuthRedirect(); setAuth(null); };
 
@@ -47,7 +48,7 @@ export default function WaitlistGate({ authReady, currentUser, onAuthSuccess }) 
         </>
       )}
 
-      {auth && (
+      {auth && !currentUser && (
         <div className="fixed inset-0 z-[100]">
           <AuthModal initialAuthType={auth} onClose={close} onAuthSuccess={(user) => { setAuth(null); onAuthSuccess?.(user); }} />
         </div>

@@ -155,6 +155,8 @@ export default function WaitlistAdminTab() {
             <p className="font-semibold text-emerald-900">When Umrah reopens</p>
             <p className="mt-1 text-sm text-emerald-900/80">Sends each person a WhatsApp and an email with up to 3 active packages for their budget. Ask agents to upload their packages first.</p>
             {!s.whatsappReady.open && <p className="mt-2 text-sm text-amber-800">The <code>waitlist_umrah_open</code> WhatsApp template is not live. Create it in WhatsApp, Message templates, so it is approved in time.</p>}
+            {s.whatsappReady.links === false && <p className="mt-2 text-sm text-amber-800">Get the <code>waitlist_activate</code> and <code>waitlist_open_link</code> WhatsApp templates approved. Until then, the WhatsApp button does not activate accounts; the email link does.</p>}
+            {s.whatsappReady.codes === false && <p className="mt-2 text-sm text-amber-800">WhatsApp codes are off, so numbers are not proven and get no sign-in link. Set <code>TWILIO_VERIFY_SERVICE_SID</code> on Render.</p>}
             {!s.whatsappReady.received && <p className="mt-2 text-sm text-amber-800">The <code>waitlist_passport_received</code> WhatsApp template is not live, so new passports are confirmed by email only.</p>}
             <button type="button" onClick={announce} disabled={!!progress || !data.counts.not_told}
               className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">

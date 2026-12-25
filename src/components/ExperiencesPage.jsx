@@ -175,7 +175,7 @@ const ExperiencesPage = () => {
                   </p>
                 </div>
                 <div className="mt-6 flex justify-center gap-3">
-                  <a href="/packages" className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white text-sm font-semibold rounded-xl hover:bg-emerald-700 transition-colors">
+                  <a href="/" className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white text-sm font-semibold rounded-xl hover:bg-emerald-700 transition-colors">
                     Browse Packages <ArrowRight className="h-4 w-4" />
                   </a>
                 </div>
@@ -328,7 +328,7 @@ const ExperiencesPage = () => {
                   <div className="absolute inset-0 bg-emerald-900/40 flex items-end p-4">
                     <div>
                       <p className="text-white font-semibold text-sm">Company Registration</p>
-                      <p className="text-emerald-200 text-xs">Registrar of Companies, Kenya · 2020</p>
+                      <p className="text-emerald-200 text-xs">Registrar of Companies, Kenya</p>
                     </div>
                   </div>
                 </div>
@@ -341,7 +341,7 @@ const ExperiencesPage = () => {
                   <div className="absolute inset-0 bg-emerald-900/40 flex items-end p-4">
                     <div>
                       <p className="text-white font-semibold text-sm">Travel Agency Licence</p>
-                      <p className="text-emerald-200 text-xs">Tourism Regulatory Authority, Kenya · 2020</p>
+                      <p className="text-emerald-200 text-xs">Tourism Regulatory Authority, Kenya</p>
                     </div>
                   </div>
                 </div>
@@ -350,10 +350,10 @@ const ExperiencesPage = () => {
               {/* Licence list */}
               <div className="grid sm:grid-cols-2 gap-3">
                 {[
-                  { name: 'Tourism Regulatory Authority (TRA)',     num: 'TRA/2020/TA-4821',   status: 'Active' },
-                  { name: 'Kenya Revenue Authority (KRA)',          num: 'P051890766M',         status: 'Active' },
+                  { name: 'Tourism Regulatory Authority (TRA)',     num: 'TRA1/47/C04/90849',   status: 'Active' },
+                  { name: 'Kenya Revenue Authority (KRA)',          num: 'P052564055L',         status: 'Active' },
                   { name: 'Saudi Ministry of Hajj Recognition',     num: 'MH/KE/2021/0034',    status: 'Active' },
-                  { name: 'Communications Authority of Kenya',      num: 'CA/DD/ICT/0298/2022', status: 'Active' },
+                  { name: 'Company Registration',                   num: 'PVT-7V7SB9Z',         status: 'Active' },
                 ].map((lic, i) => (
                   <div key={i} className="flex flex-col items-center text-center gap-3 p-4 bg-white rounded-xl border border-gray-100 shadow-sm">
                     <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center flex-shrink-0">
@@ -418,19 +418,6 @@ const ExperiencesPage = () => {
                 <p className="text-sm text-gray-500 mt-3 leading-relaxed">
                   We don't sign up everyone. Our agent network is kept deliberately selective so that the agencies on our platform represent a real signal of quality — not just a long list of names.
                 </p>
-                <div className="mt-6 space-y-3">
-                  {[
-                    { label: 'Average agent tenure on platform', value: '2.8 years' },
-                    { label: 'Average pilgrim rating',           value: '4.7 / 5.0' },
-                    { label: 'Package fulfilment rate',          value: '99.2%' },
-                    { label: 'Refunds issued (on-time)',         value: '100%' },
-                  ].map((stat, i) => (
-                    <div key={i} className="flex justify-center items-center gap-3 p-3 bg-white rounded-xl border border-gray-100 shadow-sm">
-                      <span className="text-sm text-gray-600">{stat.label}</span>
-                      <span className="text-sm font-bold text-emerald-700">{stat.value}</span>
-                    </div>
-                  ))}
-                </div>
               </div>
 
               <div className="rounded-2xl overflow-hidden">

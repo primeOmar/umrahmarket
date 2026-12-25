@@ -37,6 +37,10 @@ import SavingsCallback from './savings/SavingsCallback';
 import PaymentPlanCallback from './paymentPlans/PaymentPlanCallback';
 import AppComingSoon from './components/AppComingSoon';
 import WaitlistGate from './waitlist/WaitlistGate';
+import LegalPage from './legal/LegalPage';
+import { LEGAL_PAGES } from './legal/legalText';
+import NotFoundPage from './components/NotFoundPage';
+import ErrorBoundary from './components/ErrorBoundary';
 
 // window.location.origin doesn't exist during SSR — guarded fallback to the
 // real production origin so the Home route's Seo/jsonLd props (evaluated
@@ -353,6 +357,7 @@ function App({
   const routerProps = typeof window === 'undefined' ? { initialEntries: [initialPathname || '/'] } : {};
 
   return (
+    <ErrorBoundary>
     <RouterComponent {...routerProps}>
       <NavigationBridge />
       {/* Client-only: depends on auth state that doesn't exist during SSR. */}
@@ -661,6 +666,22 @@ function App({
             </>
           } />
 
+          {LEGAL_PAGES.map((page) => (
+            <Route key={page.path} path={page.path} element={
+              <>
+                <Header currentUser={currentUser} onLogout={handleLogout} onAuthSuccess={(user) => { setCurrentUser(user); userStore.set(user); }} />
+                <LegalPage page={page} />
+                <Footer />
+              </>
+            } />
+          ))}
+          <Route path="/privacy" element={<Navigate to="/privacy-policy" replace />} />
+          <Route path="/terms-of-service" element={<Navigate to="/terms" replace />} />
+          <Route path="/cookies" element={<Navigate to="/cookie-policy" replace />} />
+          {/* Addresses older pages and messages link to */}
+          <Route path="/packages" element={<Navigate to="/" replace />} />
+          <Route path="/register-agent" element={<Navigate to="/" state={{ openLogin: true }} replace />} />
+
           {/* Lipa Mdogo Mdogo — pay-little-by-little Umrah savings */}
           <Route path="/lipa-mdogo-mdogo" element={
             <>
@@ -821,12 +842,12 @@ function App({
               <Footer />
             </>
           } />
-          <Route path="/verify-email" element={
+          {['/verify-email', '/umrah-waitlist/open/:token'].map((path) => <Route key={path} path={path} element={
             <>
               <VerifyEmailPage />
               <Footer />
             </>
-          } />
+          } />)}
           {/* FIX: packageId is in the path so Pesapal can't stomp it on redirect.
               No <Footer /> here either — same reasoning as the Google OAuth
               routes above: this tab is meant to self-close via
@@ -856,10 +877,17 @@ function App({
             </ProtectedSuperAdminRoute>
           } />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={
+            <>
+              <Header currentUser={currentUser} onLogout={handleLogout} onAuthSuccess={(user) => { setCurrentUser(user); userStore.set(user); }} />
+              <NotFoundPage />
+              <Footer />
+            </>
+          } />
         </Routes>
       </div>
     </RouterComponent>
+    </ErrorBoundary>
   );
 }
 

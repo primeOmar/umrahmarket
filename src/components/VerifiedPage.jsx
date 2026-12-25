@@ -334,7 +334,7 @@ const VerifiedPage = ({ currentUser, onLogout, onAuthSuccess }) => {
             <p className="text-sm text-gray-500 mt-0.5">Every agency on Umrah Market is checked against the same documents shown here.</p>
           </div>
           <button
-            onClick={() => navigate('/packages')}
+            onClick={() => navigate('/')}
             className="flex-shrink-0 inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white text-sm font-semibold rounded-xl hover:bg-emerald-700 transition-colors"
           >
             Browse Packages

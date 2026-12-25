@@ -15,6 +15,12 @@ export async function joinWaitlist(body) {
   userStore.set(r.user);
   return r.user;
 }
+/** `{ required: false }` when codes are not set up on the server. */
+export const sendPhoneCode = (phone) => request({ method: 'post', url: '/waitlist/code', data: { phone } }).then(data);
+export const checkPhoneCode = (phone, code) => request({ method: 'post', url: '/waitlist/code/check', data: { phone, code } }).then(data);
+/** The link in our email and WhatsApp message. */
+export const openWaitlistLink = (token) => request({ method: 'post', url: '/waitlist/open', data: { token } }).then(data);
+export const requestWaitlistLink = (email) => request({ method: 'post', url: '/waitlist/link', data: { email } }).then(data);
 export const createPassword = (password) => request({ method: 'post', url: '/waitlist/password', data: { password } }).then(data);
 export const leaveWaitlist = () => request({ method: 'delete', url: '/waitlist' }).then(data);
 export const savePassport = (index, body) => request({ method: 'put', url: `/waitlist/passports/${index}`, data: body }).then(data);

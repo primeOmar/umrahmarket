@@ -649,9 +649,9 @@ const ClientForm = React.memo(({
         <input type="checkbox" id="terms" className="h-4 w-4 mt-1 text-emerald-600 border-gray-300 rounded focus:ring-emerald-500" required />
         <label htmlFor="terms" className="ml-2 text-sm text-gray-700">
           I agree to the{' '}
-          <button type="button" className="text-emerald-600 hover:text-emerald-700 font-semibold">Terms of Service</button>{' '}
+          <a href="/terms" target="_blank" rel="noopener" className="text-emerald-600 hover:text-emerald-700 font-semibold">Terms of Service</a>{' '}
           and{' '}
-          <button type="button" className="text-emerald-600 hover:text-emerald-700 font-semibold">Privacy Policy</button>
+          <a href="/privacy-policy" target="_blank" rel="noopener" className="text-emerald-600 hover:text-emerald-700 font-semibold">Privacy Policy</a>
         </label>
       </div>
     )}
@@ -833,9 +833,9 @@ const AgentForm = React.memo(({
           <input type="checkbox" id="agent-terms" className="h-4 w-4 mt-1 text-blue-600 border-gray-300 rounded focus:ring-blue-500" required />
           <label htmlFor="agent-terms" className="ml-2 text-sm text-gray-700">
             I agree to the{' '}
-            <button type="button" className="text-blue-600 hover:text-blue-700 font-semibold">Agent Terms of Service</button>
+            <a href="/terms#travel-agents" target="_blank" rel="noopener" className="text-blue-600 hover:text-blue-700 font-semibold">Terms of Service</a>
             {' '}and{' '}
-            <button type="button" className="text-blue-600 hover:text-blue-700 font-semibold">Privacy Policy</button>
+            <a href="/privacy-policy" target="_blank" rel="noopener" className="text-blue-600 hover:text-blue-700 font-semibold">Privacy Policy</a>
           </label>
         </div>
         <div className="p-2.5 rounded-lg bg-blue-50/50 border border-blue-100">

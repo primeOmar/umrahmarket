@@ -860,7 +860,7 @@ const ChatWidget = () => {
                 {starting ? 'Connecting…' : 'Start chat'}
               </button>
 
-              <p className="text-[11px] text-gray-400 text-center">We only use your phone and email to continue this conversation.</p>
+              <p className="text-[11px] text-gray-400 text-center">We only use your phone and email to continue this conversation. <a href="/privacy-policy" target="_blank" rel="noopener" className="underline">Privacy Policy</a></p>
             </form>
             </div>
           ) : (

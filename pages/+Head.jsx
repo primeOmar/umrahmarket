@@ -4,6 +4,7 @@ import { usePageContext } from 'vike-react/usePageContext';
 import { createPackagePath } from '../src/utils/packageSeo';
 import { getLandingPageByPath } from '../src/seo/landingPagesConfig.js';
 import { FAQS as SHARED_FAQS } from '../src/components/FaqSection.jsx';
+import { getLegalPage } from '../src/legal/legalText.js';
 import { FALLBACK_FAQS, FAQ_PAGE_TITLE, FAQ_PAGE_DESCRIPTION } from '../src/faq/publicFaqs.js';
 
 // JSON for a <script type="application/ld+json">, safe even if text contains "</script>".
@@ -566,6 +567,22 @@ function PageHead() {
         <meta name="keywords" content="licensed umrah agency kenya, verified hajj operator kenya, umrah market trust" />
         <meta name="robots" content="index, follow" />
         <link rel="canonical" href={`${SITE_ORIGIN}/verified`} />
+      </>
+    );
+  }
+
+  const plain = getLegalPage(pathname) || (pathname === '/umrah-waitlist' && {
+    path: pathname,
+    title: 'Join the Umrah Waiting List',
+    description: 'Be ready for the day Umrah reopens. Save your passport and budget for free, and UmrahMarket will message you by WhatsApp and email with packages for your budget.',
+  });
+  if (plain) {
+    return (
+      <>
+        <title>{`${plain.title} | UmrahMarket`}</title>
+        <meta name="description" content={plain.description} />
+        <meta name="robots" content="index, follow" />
+        <link rel="canonical" href={`${SITE_ORIGIN}${plain.path}`} />
       </>
     );
   }

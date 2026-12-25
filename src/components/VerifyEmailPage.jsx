@@ -1,18 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, XCircle, Loader2, Mail } from 'lucide-react';
 import { resendVerificationEmail, verifyEmail, tokenStore, userStore } from '../api';
-import { WAITLIST_TAB } from '../waitlist/waitlistApi';
+import { WAITLIST_PAGE, WAITLIST_TAB, openWaitlistLink, requestWaitlistLink } from '../waitlist/waitlistApi';
+import { isEmailVerified } from '../utils/emailVerification';
+import { setPostAuthRedirect } from '../utils/postAuthRedirect';
 
 // Route this at /verify-email (already referenced by the confirmation
 // email link and by AuthModal's post-registration copy).
+// Also /umrah-waitlist/open/:token, the link in the waiting-list email and
+// WhatsApp message: activates, signs in and goes straight to the waiting list.
 const VerifyEmailPage = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token');
-  const fromWaitlist = searchParams.get('next') === 'waitlist'; // the Umrah waiting list email
+  const { token: waitlistToken } = useParams();
+  const token = waitlistToken || searchParams.get('token');
+  const fromWaitlist = !!waitlistToken || searchParams.get('next') === 'waitlist'; // the Umrah waiting list email
 
-  const [status, setStatus] = useState('verifying'); // verifying | success | error
+  const [status, setStatus] = useState('verifying'); // verifying | success | signin | error
   const [message, setMessage] = useState('');
   const ranOnce = useRef(false);
   // A link that expired: ask for a new one right here.
@@ -21,7 +26,7 @@ const VerifyEmailPage = () => {
   const sendNewLink = async (e) => {
     e.preventDefault();
     setResend('sending');
-    try { await resendVerificationEmail(email.trim()); setResend('sent'); } catch { setResend('failed'); }
+    try { await (waitlistToken ? requestWaitlistLink : resendVerificationEmail)(email.trim()); setResend('sent'); } catch { setResend('failed'); }
   };
 
   // Where to send the user once they hit "Continue" — derived from the
@@ -46,7 +51,7 @@ const VerifyEmailPage = () => {
       return;
     }
 
-    verifyEmail(token)
+    (waitlistToken ? openWaitlistLink(token) : verifyEmail(token))
       .then((res) => {
         if (res.success) {
           setStatus('success');
@@ -101,9 +106,17 @@ const VerifyEmailPage = () => {
           setMessage(res.error || 'This verification link is invalid or has expired.');
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        if (waitlistToken) {
+          // An old link, but this phone is still signed in: nothing to ask them.
+          const me = userStore.get();
+          if (me?.role === 'client' && isEmailVerified(me)) { navigate(WAITLIST_TAB, { replace: true }); return; }
+          setStatus(err?.data?.code === 'SIGN_IN' ? 'signin' : 'error');
+          setMessage(err?.data?.message || 'We could not open your waiting list. Check your connection and tap the link again.');
+          return;
+        }
         setStatus('error');
-        setMessage('Something went wrong while verifying your email. Please try again.');
+        setMessage(err?.data?.error || 'Something went wrong while verifying your email. Please try again.');
       });
   }, [token]);
 
@@ -111,29 +124,29 @@ const VerifyEmailPage = () => {
     if (status !== 'success') return undefined;
     const timer = setTimeout(() => {
       navigate(dashboardPath, { replace: true });
-    }, 1200);
+    }, waitlistToken ? 0 : 1200);
     return () => clearTimeout(timer);
-  }, [status, dashboardPath, navigate]);
+  }, [status, dashboardPath, navigate, waitlistToken]);
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
       <div className="w-full max-w-sm bg-white rounded-2xl shadow-sm border border-gray-100 p-8 text-center">
         <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center mb-5">
           {status === 'verifying' && <Loader2 className="h-7 w-7 text-white animate-spin" />}
-          {status === 'success' && <CheckCircle2 className="h-7 w-7 text-white" />}
+          {(status === 'success' || status === 'signin') && <CheckCircle2 className="h-7 w-7 text-white" />}
           {status === 'error' && <XCircle className="h-7 w-7 text-white" />}
         </div>
 
         {status === 'verifying' && (
           <>
-            <h1 className="text-lg font-bold text-gray-900 mb-1">Confirming your email…</h1>
+            <h1 className="text-lg font-bold text-gray-900 mb-1">{waitlistToken ? 'Opening your waiting list…' : 'Confirming your email…'}</h1>
             <p className="text-sm text-gray-500">This will just take a moment.</p>
           </>
         )}
 
         {status === 'success' && (
           <>
-            <h1 className="text-lg font-bold text-gray-900 mb-1">Email confirmed</h1>
+            <h1 className="text-lg font-bold text-gray-900 mb-1">{waitlistToken ? 'Your account is active' : 'Email confirmed'}</h1>
             <p className="text-sm text-gray-500 mb-2">{message}</p>
             <p className="text-xs text-gray-400 mb-6">Redirecting you to your dashboard…</p>
             <button
@@ -145,12 +158,21 @@ const VerifyEmailPage = () => {
           </>
         )}
 
+        {status === 'signin' && (
+          <>
+            <h1 className="text-lg font-bold text-gray-900 mb-1">Your account is active</h1>
+            <p className="text-sm text-gray-600 mb-4">{message}</p>
+            <button type="button" onClick={() => { setPostAuthRedirect(WAITLIST_TAB); navigate(WAITLIST_PAGE, { replace: true, state: { signIn: true } }); }}
+              className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">Sign in</button>
+          </>
+        )}
+
         {status === 'error' && (
           <>
-            <h1 className="text-lg font-bold text-gray-900 mb-1">Couldn't confirm email</h1>
+            <h1 className="text-lg font-bold text-gray-900 mb-1">{waitlistToken ? 'We could not open this link' : "Couldn't confirm email"}</h1>
             <p className="text-sm text-gray-500 mb-4">{message}</p>
             {resend === 'sent' ? (
-              <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">If that email has an account to confirm, a new link is on its way. Check your spam folder too.</p>
+              <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{waitlistToken ? 'If that email is on the waiting list and needs a link, it is on its way. Already have a password? Just sign in.' : 'If that email has an account to confirm, a new link is on its way.'} Check your spam folder too.</p>
             ) : (
               <form onSubmit={sendNewLink} className="mb-4 space-y-2 text-left">
                 <label htmlFor="resend-email" className="block text-sm font-medium text-gray-800">Your email</label>

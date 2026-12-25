@@ -28,6 +28,9 @@ const FIXED_ROUTES = [
   { path: '/faq',         changefreq: 'weekly',  priority: '0.7' },
   { path: '/lipa-mdogo-mdogo', changefreq: 'monthly', priority: '0.8' },
   { path: '/umrah-waitlist', changefreq: 'monthly', priority: '0.8' },
+  { path: '/privacy-policy', changefreq: 'yearly', priority: '0.3' },
+  { path: '/terms', changefreq: 'yearly', priority: '0.3' },
+  { path: '/cookie-policy', changefreq: 'yearly', priority: '0.3' },
   { path: '/experiences', changefreq: 'monthly', priority: '0.6' },
   { path: '/verified',    changefreq: 'monthly', priority: '0.6' },
 ];

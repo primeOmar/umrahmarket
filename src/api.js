@@ -182,7 +182,10 @@ api.interceptors.response.use(
     const isRefresh   = originalReq.url?.includes('/auth/refresh');
     const isLogin     = originalReq.url?.includes('/auth/login');
 
-    if (!is401 || isRetry || isRefresh || isLogin) return Promise.reject(err);
+    // A wrong password typed to delete an account is not an expired session.
+    const isWrongPassword = err?.response?.data?.code === 'WRONG_PASSWORD';
+
+    if (!is401 || isRetry || isRefresh || isLogin || isWrongPassword) return Promise.reject(err);
 
     if (_isRefreshing) {
       return new Promise((resolve, reject) => {

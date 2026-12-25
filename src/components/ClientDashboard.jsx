@@ -1,5 +1,6 @@
 // ClientDashboard.jsx - Complete Production Ready Version
 import FlippingPrice from './FlippingPrice';
+import DeleteAccount from './DeleteAccount';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   LayoutDashboard, Calendar, Heart, Clock, Star, MapPin, 
@@ -2446,12 +2447,17 @@ const ClientDashboard = ({ user, onLogout }) => {
             <h2 className={`text-xl font-bold text-center sm:text-left ${darkMode ? 'text-white' : 'text-gray-900'}`}>Settings</h2>
             <div className={`rounded-2xl border p-6 ${darkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`}>
               <div className="space-y-4">
-                <div><label className={`block text-sm font-medium mb-2 ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>Full Name</label><input type="text" defaultValue={`${user?.firstName || user?.name || ''} ${user?.lastName || ''}`} className={`w-full px-4 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-emerald-500 ${darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200 text-gray-900'}`} /></div>
-                <div><label className={`block text-sm font-medium mb-2 ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>Email</label><input type="email" defaultValue={user?.email || ''} className={`w-full px-4 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-emerald-500 ${darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200 text-gray-900'}`} /></div>
+                {[['Full name', [user?.firstName || user?.name, user?.lastName].filter(Boolean).join(' ')], ['Email', user?.email], ['Phone', user?.phone]].map(([name, value]) => (
+                  <div key={name}>
+                    <p className={`text-sm font-medium ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>{name}</p>
+                    <p className={`mt-0.5 break-words ${darkMode ? 'text-white' : 'text-gray-900'}`}>{value || 'Not added yet'}</p>
+                  </div>
+                ))}
+                <p className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>To change your name or email, write to <a href="mailto:support@umrahmarket.net" className="font-medium text-emerald-600 underline">support@umrahmarket.net</a>.</p>
                 <div><label className={`block text-sm font-medium mb-2 ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>Dark Mode</label><button onClick={() => setDarkMode(!darkMode)} className={`px-4 py-2 rounded-lg border flex items-center gap-2 ${darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200 text-gray-900'}`}>{darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}{darkMode ? 'Light Mode' : 'Dark Mode'}</button></div>
-                <button className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700">Save Changes</button>
               </div>
             </div>
+            <DeleteAccount email={user?.email} darkMode={darkMode} />
           </div>
         );
 

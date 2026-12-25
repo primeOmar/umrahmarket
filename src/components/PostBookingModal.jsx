@@ -583,7 +583,7 @@ const PostBookingModal = ({ booking, user, onClose, onComplete }) => {
           idPhoto: initialPhotoComplete,
         });
 
-        if (data.contact?.email) setContact((c) => ({ ...c, email: data.contact.email }));
+        if (data.contact?.email) setContact((c) => ({ ...c, email: data.contact.email, isAccountEmail: true }));
         if (data.contact?.phone) {
           const { dial, local } = splitPhone(data.contact.phone);
           setContact((c) => ({ ...c, phone: local }));
@@ -894,6 +894,7 @@ const PostBookingModal = ({ booking, user, onClose, onComplete }) => {
                     type="email"
                     placeholder="you@example.com"
                     value={contact.email}
+                    readOnly={!!contact.isAccountEmail} // changed only through support
                     onChange={(e) => setContact((c) => ({ ...c, email: e.target.value }))}
                     error={contactErrors.email}
                   />

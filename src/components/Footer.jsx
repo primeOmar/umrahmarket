@@ -167,9 +167,9 @@ const Footer = () => {
               © {new Date().getFullYear()} Umrah Market. All rights reserved.
             </p>
             <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-gray-400">
-              <a href="#" className="hover:text-white">Privacy Policy</a>
-              <a href="#" className="hover:text-white">Terms of Service</a>
-              <a href="#" className="hover:text-white">Cookie Policy</a>
+              <a href="/privacy-policy" className="hover:text-white">Privacy Policy</a>
+              <a href="/terms" className="hover:text-white">Terms of Service</a>
+              <a href="/cookie-policy" className="hover:text-white">Cookie Policy</a>
               <a href="/sitemap.xml" className="hover:text-white">Sitemap</a>
             </div>
           </div>
