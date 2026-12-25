@@ -9,6 +9,33 @@ import BlogCard from '../blog/BlogCard';
 
 const SITE_ORIGIN = 'https://www.umrahmarket.net';
 
+const SEEN = 'um_blog_viewed';
+/** Counts this reader once per post, after five seconds with the article on screen. */
+function useCountView(slug, onCount) {
+  useEffect(() => {
+    if (!slug) return undefined;
+    let seen = [];
+    try {
+      if (localStorage.getItem('superadmin_token')) return undefined; // our own team
+      seen = JSON.parse(localStorage.getItem(SEEN)) || [];
+    } catch { /* private browsing */ }
+    if (seen.includes(slug)) return undefined;
+    let seconds = 0;
+    const timer = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      seconds += 1;
+      if (seconds < 5) return;
+      clearInterval(timer);
+      try {
+        const res = await request({ method: 'post', url: `/blog/${encodeURIComponent(slug)}/view` });
+        try { localStorage.setItem(SEEN, JSON.stringify([...seen, slug].slice(-200))); } catch { /* private browsing */ }
+        onCount(slug, (res.data?.data || res.data)?.view_count);
+      } catch { /* a missed count must never disturb the reader */ }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [slug, onCount]);
+}
+
 /** Thin bar at the top that fills as they read. */
 function ReadingProgress() {
   const [done, setDone] = useState(0);
@@ -66,6 +93,9 @@ const BlogPostPage = ({ initialPost = null }) => {
     window.scrollTo({ top: 0, behavior: 'instant' });
     load();
   }, [slug, initialPost, load]);
+
+  const showCount = useCallback((s, n) => { if (n) setPost((p) => (p?.slug === s ? { ...p, view_count: n } : p)); }, []);
+  useCountView(post?.slug, showCount);
 
   if (error) {
     return (
@@ -137,7 +167,7 @@ const BlogPostPage = ({ initialPost = null }) => {
         <section className="border-t border-gray-200 bg-gray-50 py-12">
           <div className="mx-auto max-w-6xl px-5">
             <h2 className="text-2xl font-bold text-gray-900">Read next</h2>
-            <div className="mt-6 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">{related.map((r) => <BlogCard key={r.id} post={r} />)}</div>
+            <div className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">{related.map((r) => <BlogCard key={r.id} post={r} />)}</div>
           </div>
         </section>
       )}

@@ -81,6 +81,9 @@ export function photoParts(src, layout) {
 
 export const postDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'Africa/Nairobi' }) : '');
 
+/** "1 view", "1,234 views"; nothing while there are none. */
+export const viewsText = (n) => (n > 0 ? `${Number(n).toLocaleString('en-US')} ${Number(n) === 1 ? 'view' : 'views'}` : '');
+
 /** What would make this post easier to read, for the editor. */
 export function writingTips(md, { cover } = {}) {
   const text = tidy(md);

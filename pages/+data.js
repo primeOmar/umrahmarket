@@ -207,7 +207,7 @@ export default async function data(pageContext) {
   // ── Blog index ───────────────────────────────────────────────────────
   if (isBlogListPath(pathname)) {
     try {
-      const res = await fetch(`${BASE_API}/blog`, {
+      const res = await fetch(`${BASE_API}/blog?limit=18`, {
         headers: { Accept: 'application/json' },
       });
       if (!res.ok) throw new Error(`Blog posts fetch failed: ${res.status}`);

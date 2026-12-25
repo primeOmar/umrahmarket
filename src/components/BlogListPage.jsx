@@ -1,4 +1,4 @@
-// /blog: the newest story large, then the rest.
+// /blog: every article, newest first, three in a row on a computer.
 import React, { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { request } from '../api';
@@ -7,7 +7,7 @@ import BlogCard from '../blog/BlogCard';
 
 const URL = 'https://www.umrahmarket.net/blog';
 const ABOUT = 'News, guides and tips for Umrah and Hajj pilgrims travelling from Kenya.';
-const PAGE = 20;
+const PAGE = 18; // full rows of three; pages/+data.js asks for the same number
 const fetchPage = async (offset) => {
   const { data } = await request({ method: 'get', url: '/blog', params: { limit: PAGE, offset } });
   return Array.isArray(data) ? data : data?.data || [];
@@ -36,7 +36,6 @@ const BlogListPage = ({ initialPosts = null }) => {
 
   const categories = ['All', ...new Set((posts || []).map((p) => p.category).filter(Boolean))];
   const shown = (posts || []).filter((p) => category === 'All' || p.category === category);
-  const [first, ...rest] = shown;
 
   return (
     <main className="min-h-screen bg-white">
@@ -47,7 +46,7 @@ const BlogListPage = ({ initialPosts = null }) => {
         <p className="mt-3 max-w-xl text-lg text-gray-600">{ABOUT}</p>
 
         {categories.length > 2 && (
-          <div className="mt-7 flex gap-6 overflow-x-auto border-b border-gray-200">
+          <div className="mt-7 flex gap-6 overflow-x-auto overflow-y-hidden border-b border-gray-200">
             {categories.map((c) => (
               <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
                 className={`-mb-px flex-shrink-0 border-b-2 pb-3 text-sm font-semibold ${category === c ? 'border-emerald-700 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-900'}`}>{c}</button>
@@ -56,9 +55,8 @@ const BlogListPage = ({ initialPosts = null }) => {
         )}
 
         <div className="mt-9">
-          {first && <BlogCard key={first.id} post={first} big />}
-          {rest.length > 0 && <div className="mt-14 grid gap-x-8 gap-y-12 border-t border-gray-200 pt-12 sm:grid-cols-2 lg:grid-cols-3">{rest.map((p) => <BlogCard key={p.id} post={p} />)}</div>}
-          {!posts && !failed && <div className="aspect-[16/9] animate-pulse rounded-2xl bg-gray-200 lg:w-3/5" aria-label="Loading" />}
+          {shown.length > 0 && <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">{shown.map((p, i) => <BlogCard key={p.id} post={p} eager={i < 3} />)}</div>}
+          {!posts && !failed && <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3" aria-label="Loading">{[1, 2, 3].map((n) => <div key={n} className="h-32 animate-pulse rounded-2xl bg-gray-200 sm:h-96" />)}</div>}
           {posts && !shown.length && <p className="py-16 text-center text-gray-600">No articles yet. Please check back soon.</p>}
           {failed && (
             <p role="alert" className="py-10 text-center text-gray-700">We could not load the articles.{' '}

@@ -2,7 +2,7 @@
 // The public page and the editor's preview both draw this, so they always match.
 import React, { useMemo } from 'react';
 import BlogContent from './BlogContent';
-import { headingsOf, layoutOf, postDate, readingMinutes, tidy } from './blogFormat';
+import { headingsOf, layoutOf, postDate, readingMinutes, tidy, viewsText } from './blogFormat';
 
 function Byline({ post, minutes, light }) {
   const name = post.author_name || 'UmrahMarket Team';
@@ -13,7 +13,7 @@ function Byline({ post, minutes, light }) {
         : <span aria-hidden="true" className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-emerald-700 font-bold text-white">{name.charAt(0).toUpperCase()}</span>}
       <div>
         <p className={`font-semibold ${light ? 'text-white' : 'text-gray-900'}`}>{name}</p>
-        <p className={light ? 'text-white/85' : 'text-gray-500'}>{[postDate(post.published_at), `${minutes} min read`].filter(Boolean).join(' · ')}</p>
+        <p className={light ? 'text-white/85' : 'text-gray-500'}>{[postDate(post.published_at), `${minutes} min read`, viewsText(post.view_count)].filter(Boolean).join(' · ')}</p>
       </div>
     </div>
   );
