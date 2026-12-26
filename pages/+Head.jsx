@@ -4,6 +4,7 @@ import { usePageContext } from 'vike-react/usePageContext';
 import { createPackagePath } from '../src/utils/packageSeo';
 import { getLandingPageByPath } from '../src/seo/landingPagesConfig.js';
 import { FAQS as SHARED_FAQS } from '../src/components/FaqSection.jsx';
+import { shareAbout, shareImageUrl } from '../src/blog/blogFormat.js';
 import { getLegalPage } from '../src/legal/legalText.js';
 import { FALLBACK_FAQS, FAQ_PAGE_TITLE, FAQ_PAGE_DESCRIPTION } from '../src/faq/publicFaqs.js';
 
@@ -364,7 +365,9 @@ function PageHead() {
     const title = blogPost.meta_title || `${blogPost.title} | UmrahMarket Blog`;
     const description = blogPost.meta_description || blogPost.excerpt || '';
     const canonical = toAbsolute(`/blog/${blogPost.slug}`);
-    const image = blogPost.cover_image_url || `${SITE_ORIGIN}/umramarket1.png`;
+    // People who are sent the link see the article's own title and subtitle; Google gets the ones above.
+    const image = shareImageUrl(blogPost);
+    const about = shareAbout(blogPost) || description;
 
     const breadcrumbSchema = buildBreadcrumbJsonLd([
       { name: 'Home', path: '/' },
@@ -380,15 +383,19 @@ function PageHead() {
         <link rel="canonical" href={canonical} />
         <meta property="og:type" content="article" />
         <meta property="og:site_name" content="UmrahMarket" />
-        <meta property="og:title" content={title} />
-        <meta property="og:description" content={description} />
+        <meta property="og:title" content={blogPost.title} />
+        <meta property="og:description" content={about} />
         <meta property="og:image" content={image} />
+        {blogPost.cover_image_url && <meta property="og:image:type" content="image/jpeg" />}
+        {blogPost.cover_image_url && <meta property="og:image:width" content="1200" />}
+        {blogPost.cover_image_url && <meta property="og:image:height" content="630" />}
+        <meta property="og:image:alt" content={blogPost.title} />
         <meta property="og:url" content={canonical} />
         <meta property="article:published_time" content={blogPost.published_at || ''} />
         <meta property="article:modified_time" content={blogPost.updated_at || blogPost.published_at || ''} />
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content={title} />
-        <meta name="twitter:description" content={description} />
+        <meta name="twitter:title" content={blogPost.title} />
+        <meta name="twitter:description" content={about} />
         <meta name="twitter:image" content={image} />
         <script id="seo-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(buildBlogPostingJsonLd(blogPost, canonical)) }} />
         <script id="seo-json-ld-breadcrumb" type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbSchema) }} />

@@ -29,6 +29,10 @@
   ],
   "rewrites": [
     {
+      "source": "/share/blog/:file",
+      "destination": "https://api.umrahmarket.net/api/blog/share/:file"
+    },
+    {
       "source": "/backend-proxy/:path*",
       "destination": "https://api.umrahmarket.net/:path*"
     },

@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Plus, Edit, Trash2, Search, Loader2, RefreshCw, AlertCircle,
-  Newspaper, Video, Eye, Calendar, ExternalLink, Tag as TagIcon,
+  Newspaper, Video, Eye, Calendar, ExternalLink, Share2,
 } from 'lucide-react';
 import { getBlogPosts, deleteBlogPost } from '../services/blogApi';
 import PostEditor from './PostEditor';
+import ShareDialog from './ShareDialog';
 import { CATEGORIES } from './categories';
 
 const PUBLIC_BASE = import.meta.env.VITE_PUBLIC_SITE_URL || 'https://umrahmarket.net';
@@ -20,7 +21,7 @@ const formatDate = (d) => (d ? new Date(d).toLocaleDateString('en-US', { month: 
 // ─────────────────────────────────────────────────────────────────────────────
 // BlogPostCard
 // ─────────────────────────────────────────────────────────────────────────────
-const BlogPostCard = ({ post, onEdit, onDelete }) => {
+const BlogPostCard = ({ post, onEdit, onDelete, onShare }) => {
   const [imgError, setImgError] = useState(false);
   const imageSrc = imgError ? fallbackImage : (post.cover_image_url || fallbackImage);
 
@@ -77,6 +78,14 @@ const BlogPostCard = ({ post, onEdit, onDelete }) => {
             >
               <Edit className="h-3.5 w-3.5" /><span>Edit</span>
             </button>
+            {post.status === 'published' && (
+              <button
+                onClick={() => onShare(post)}
+                className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors"
+              >
+                <Share2 className="h-3.5 w-3.5" /><span>Share</span>
+              </button>
+            )}
             <button
               onClick={() => onDelete(post)}
               className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
@@ -152,6 +161,7 @@ const BlogTab = () => {
   const [editorOpen, setEditorOpen]   = useState(false);
   const [editingPost, setEditingPost] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [sharing, setSharing] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
   const fetchPosts = useCallback(async () => {
@@ -294,6 +304,7 @@ const BlogTab = () => {
               post={post}
               onEdit={(p) => { setEditingPost(p); setEditorOpen(true); }}
               onDelete={(p) => setDeleteTarget(p)}
+              onShare={setSharing}
             />
           ))}
         </div>
@@ -306,6 +317,8 @@ const BlogTab = () => {
           onSaved={() => { setEditorOpen(false); fetchPosts(); }}
         />
       )}
+
+      {sharing && <ShareDialog post={sharing} onClose={() => setSharing(null)} />}
 
       {deleteTarget && (
         <DeleteModal

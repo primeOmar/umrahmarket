@@ -1,13 +1,13 @@
 // /blog/:slug. The article itself is drawn by src/blog/BlogArticle.jsx.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, FileText, Link2, RefreshCw } from 'lucide-react';
+import { ArrowLeft, FileText, RefreshCw, Share2 } from 'lucide-react';
 import { request } from '../api';
 import Seo from './Seo';
 import BlogArticle from '../blog/BlogArticle';
 import BlogCard from '../blog/BlogCard';
-
-const SITE_ORIGIN = 'https://www.umrahmarket.net';
+import ShareButtons from '../blog/ShareButtons';
+import { postUrl, shareAbout, shareImageUrl } from '../blog/blogFormat';
 
 const SEEN = 'um_blog_viewed';
 /** Counts this reader once per post, after five seconds with the article on screen. */
@@ -54,28 +54,12 @@ function ReadingProgress() {
   return <div aria-hidden="true" className="fixed inset-x-0 top-0 z-[60] h-1 origin-left bg-emerald-600" style={{ transform: `scaleX(${done})` }} />;
 }
 
-function Share({ title, url }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the address bar still works */ }
-  };
-  const link = 'inline-flex items-center gap-2 rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-800 hover:border-gray-500';
-  const u = encodeURIComponent(url);
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <a className="rounded-full bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800" href={`https://wa.me/?text=${encodeURIComponent(`${title}\n${url}`)}`} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
-      <a className={link} href={`https://www.facebook.com/sharer/sharer.php?u=${u}`} target="_blank" rel="noopener noreferrer">Facebook</a>
-      <a className={link} href={`https://x.com/intent/post?text=${encodeURIComponent(title)}&url=${u}`} target="_blank" rel="noopener noreferrer">X</a>
-      <button type="button" onClick={copy} className={link}>{copied ? <Check className="h-4 w-4" /> : <Link2 className="h-4 w-4" />} {copied ? 'Copied' : 'Copy link'}</button>
-    </div>
-  );
-}
-
 // initialPost: the server-rendered post on a first visit (pages/+data.js).
 const BlogPostPage = ({ initialPost = null }) => {
   const { slug } = useParams();
   const [post, setPost] = useState(initialPost);
   const [error, setError] = useState(null); // 'missing' | 'failed'
+  const [sharing, setSharing] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -119,7 +103,7 @@ const BlogPostPage = ({ initialPost = null }) => {
     );
   }
 
-  const canonical = `${SITE_ORIGIN}/blog/${post.slug}`;
+  const canonical = postUrl(post);
   const related = Array.isArray(post.related) ? post.related : [];
   return (
     <main className="bg-white">
@@ -127,7 +111,9 @@ const BlogPostPage = ({ initialPost = null }) => {
         title={post.meta_title || `${post.title} | UmrahMarket Blog`}
         description={post.meta_description || post.excerpt}
         canonical={canonical}
-        image={post.cover_image_url}
+        image={shareImageUrl(post)}
+        shareTitle={post.title}
+        shareDescription={shareAbout(post)}
         type="article"
         jsonLd={{
           '@context': 'https://schema.org', '@type': 'BlogPosting',
@@ -138,9 +124,12 @@ const BlogPostPage = ({ initialPost = null }) => {
         }}
       />
       <ReadingProgress />
-      <div className="mx-auto max-w-6xl px-5 py-4">
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
         <Link to="/blog" className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-emerald-700"><ArrowLeft className="h-4 w-4" /> All articles</Link>
+        <button type="button" onClick={() => setSharing((s) => !s)} aria-expanded={sharing} className="inline-flex items-center gap-1.5 rounded-full border border-gray-300 px-3.5 py-1.5 text-sm font-semibold text-gray-800 hover:border-gray-500"><Share2 className="h-4 w-4" /> Share</button>
       </div>
+
+      {sharing && <div className="mx-auto max-w-6xl px-5 pb-4"><ShareButtons post={post} /></div>}
 
       <BlogArticle post={post} />
 
@@ -152,7 +141,7 @@ const BlogPostPage = ({ initialPost = null }) => {
           </a>
         )}
         {post.tags?.length > 0 && <p className="flex flex-wrap gap-2">{post.tags.map((t) => <span key={t} className="rounded-full bg-gray-100 px-3.5 py-1.5 text-sm text-gray-700">{t}</span>)}</p>}
-        <div className="border-t border-gray-200 pt-6"><Share title={post.title} url={canonical} /></div>
+        <div id="share" className="scroll-mt-24 border-t border-gray-200 pt-6"><h2 className="mb-3 text-lg font-bold text-gray-900">Share this article</h2><ShareButtons post={post} /></div>
         <aside className="rounded-2xl bg-emerald-800 p-6 text-white sm:p-8">
           <h2 className="text-2xl font-bold">Planning your Umrah?</h2>
           <p className="mt-2 text-white/90">Save your passport and budget for free. We will message you when Umrah reopens, with packages for your budget.</p>

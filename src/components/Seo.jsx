@@ -52,6 +52,8 @@ const Seo = ({
   description,
   canonical,
   image,
+  shareTitle,
+  shareDescription,
   type = 'website',
   noindex = false,
   jsonLd = null,
@@ -79,10 +81,10 @@ const Seo = ({
     ogSiteNameTag.setAttribute('content', SITE_NAME);
 
     const ogTitleTag = ensureMetaTag('meta[property="og:title"]', { property: 'og:title' });
-    ogTitleTag.setAttribute('content', resolvedTitle);
+    ogTitleTag.setAttribute('content', shareTitle || resolvedTitle);
 
     const ogDescriptionTag = ensureMetaTag('meta[property="og:description"]', { property: 'og:description' });
-    ogDescriptionTag.setAttribute('content', resolvedDescription);
+    ogDescriptionTag.setAttribute('content', shareDescription || resolvedDescription);
 
     const ogImageTag = ensureMetaTag('meta[property="og:image"]', { property: 'og:image' });
     ogImageTag.setAttribute('content', resolvedImage);
@@ -94,10 +96,10 @@ const Seo = ({
     twitterCardTag.setAttribute('content', 'summary_large_image');
 
     const twitterTitleTag = ensureMetaTag('meta[name="twitter:title"]', { name: 'twitter:title' });
-    twitterTitleTag.setAttribute('content', resolvedTitle);
+    twitterTitleTag.setAttribute('content', shareTitle || resolvedTitle);
 
     const twitterDescriptionTag = ensureMetaTag('meta[name="twitter:description"]', { name: 'twitter:description' });
-    twitterDescriptionTag.setAttribute('content', resolvedDescription);
+    twitterDescriptionTag.setAttribute('content', shareDescription || resolvedDescription);
 
     const twitterImageTag = ensureMetaTag('meta[name="twitter:image"]', { name: 'twitter:image' });
     twitterImageTag.setAttribute('content', resolvedImage);
@@ -115,7 +117,7 @@ const Seo = ({
     }
 
     return undefined;
-  }, [title, description, canonical, image, type, noindex, jsonLd]);
+  }, [title, description, canonical, image, shareTitle, shareDescription, type, noindex, jsonLd]);
 
   return null;
 };

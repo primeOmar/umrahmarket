@@ -84,6 +84,18 @@ export const postDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { mo
 /** "1 view", "1,234 views"; nothing while there are none. */
 export const viewsText = (n) => (n > 0 ? `${Number(n).toLocaleString('en-US')} ${Number(n) === 1 ? 'view' : 'views'}` : '');
 
+const SITE = 'https://www.umrahmarket.net';
+export const postUrl = (post) => `${SITE}/blog/${post.slug}`;
+export const shareWords = (post) => `${post.title}\n${postUrl(post)}`;
+export const shareAbout = (post) => (post.excerpt || post.meta_description || '').replace(/\s+/g, ' ').trim();
+/** The light 1200×630 photo made from the cover. The number changes with the cover, so apps fetch the new one. */
+export const shareImage = (post) => {
+  let v = 7;
+  for (const c of post.cover_image_url || '') v = (v * 31 + c.charCodeAt(0)) >>> 0;
+  return `/share/blog/${encodeURIComponent(post.slug)}.jpg?v=${v.toString(36)}`;
+};
+export const shareImageUrl = (post) => (post.cover_image_url ? SITE + shareImage(post) : `${SITE}/umramarket1.png`);
+
 /** What would make this post easier to read, for the editor. */
 export function writingTips(md, { cover } = {}) {
   const text = tidy(md);
