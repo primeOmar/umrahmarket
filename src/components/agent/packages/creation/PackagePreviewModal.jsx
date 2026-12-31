@@ -3,17 +3,20 @@ import {
   X, Loader2, MapPin, Star, Clock, Calendar, Check, XCircle,
   Building2, Users, ChevronLeft, ChevronRight, Edit,
 } from "lucide-react";
+import { priceText, samePriceForAll } from "../../../../utils/priceTiers";
 import { getItinerary } from "../services/packagesApi";
 
 const FALLBACK_IMAGE =
   "https://images.unsplash.com/photo-1564769662533-4f00a87b4056?auto=format&fit=crop&w=1200&q=80";
 
 const PRICE_TIER_LABELS = [
-  { key: "adult",       label: "Adult",       sub: "11+ yrs" },
-  { key: "child",       label: "Child",       sub: "6–11 yrs" },
-  { key: "minor_child", label: "Child",       sub: "2–5 yrs" },
+  { key: "adult",       label: "Adult",       sub: "12+ yrs" },
+  { key: "child",       label: "Child",       sub: "7–11 yrs" },
+  { key: "minor_child", label: "Child",       sub: "2–6 yrs" },
   { key: "infant",      label: "Infant",      sub: "Under 2 yrs" },
 ];
+// One box when everyone pays the same.
+const labelsFor = (tiers) => (samePriceForAll(tiers) ? [{ key: "adult", label: "Everyone", sub: "Children and infants too" }] : PRICE_TIER_LABELS);
 const COUNTRY_LABELS = { TZ: { label: "Tanzania", flag: "\ud83c\uddf9\ud83c\uddff" }, SO: { label: "Somalia", flag: "\ud83c\uddf8\ud83c\uddf4" } };
 // Agent-side read-only preview — no booking/payment flow, since agents can't
 // book their own packages. Just what they need to sanity-check a listing:
@@ -160,10 +163,10 @@ const PackagePreviewModal = ({ pkg, onClose, onEdit }) => {
             <div>
               <p className="text-xs font-bold uppercase tracking-wide mb-2" style={{ color: "#7aaa8a" }}>Pricing by Traveler</p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {PRICE_TIER_LABELS.map(({ key, label, sub }) => (
+                {labelsFor(priceTiers).map(({ key, label, sub }) => (
                   <div key={key} className="rounded-xl px-3 py-2.5" style={{ background: "#F8FCF8", border: "1px solid #C8DFC8" }}>
                     <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#7aaa8a" }}>{label}</p>
-                    <p className="text-sm font-bold" style={{ color: "#0D3D2B" }}>${priceTiers[key]}</p>
+                    <p className="text-sm font-bold" style={{ color: "#0D3D2B" }}>${priceText(priceTiers[key])}</p>
                     <p className="text-[10px]" style={{ color: "#a8b8ae" }}>{sub}</p>
                   </div>
                 ))}
@@ -181,10 +184,10 @@ const PackagePreviewModal = ({ pkg, onClose, onEdit }) => {
                   <div key={code}>
                     <p className="text-xs font-semibold mb-1.5" style={{ color: "#0D3D2B" }}>{meta.flag} {meta.label}</p>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {PRICE_TIER_LABELS.map(({ key, label, sub }) => (
+                      {labelsFor(tiers).map(({ key, label, sub }) => (
                         <div key={key} className="rounded-xl px-3 py-2.5" style={{ background: "#F8FCF8", border: "1px solid #C8DFC8" }}>
                           <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#7aaa8a" }}>{label}</p>
-                          <p className="text-sm font-bold" style={{ color: "#0D3D2B" }}>${tiers?.[key] ?? tiers?.adult ?? "—"}</p>
+                          <p className="text-sm font-bold" style={{ color: "#0D3D2B" }}>${priceText(tiers?.[key] ?? tiers?.adult)}</p>
                           <p className="text-[10px]" style={{ color: "#a8b8ae" }}>{sub}</p>
                         </div>
                       ))}

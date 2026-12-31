@@ -6,7 +6,7 @@ import { createPackageBatch, confirmBatchPricing } from '../services/packagesApi
 import { DateRangePicker } from './Packageformcomponents';
 import {
   OptionGrid, CITY_PRESET_OPTIONS, HIGHLIGHT_OPTIONS, INCLUSION_OPTIONS, EXCLUSION_OPTIONS,
-  COUNTRY_PRICING_OPTIONS, AGE_TIER_FIELDS, computeAutoTierPrice, normalizeCityValue, cityLabelFromValue,
+  COUNTRY_PRICING_OPTIONS, AGE_TIER_FIELDS, computeAutoTierPrice, paysSame, normalizeCityValue, cityLabelFromValue,
 } from './CreatePackageModal';
 import { processPackageImages } from './imageProcessing';
 import toast from './Toast';
@@ -62,9 +62,10 @@ const emptyTiers = () => ({ adult: '', child: '', minor_child: '', infant: '' })
 const INITIAL_COUNTRY = () => Object.fromEntries(COUNTRY_PRICING_OPTIONS.map(({ code }) => [code, { on: false, ...emptyTiers() }]));
 
 // Blank tiers follow the adult price automatically (same percentages as single-package creation).
-const resolveTiers = (t) => {
+const resolveTiers = (t, same) => {
   const adult = Number(t.adult) || 0;
-  const pick = (key, field) => {
+  const pick = (key) => {
+    if (same) return adult;
     if (t[key] !== '') return Number(t[key]);
     const auto = computeAutoTierPrice(adult, AGE_TIER_FIELDS.find((x) => x.key === key).percent);
     return auto === '' ? 0 : Number(auto);
@@ -72,13 +73,13 @@ const resolveTiers = (t) => {
   return { adult, child: pick('child'), minor_child: pick('minor_child'), infant: pick('infant') };
 };
 
-const TierInputs = ({ value, onChange, adultLabel = 'Adult (12+) *' }) => {
+const TierInputs = ({ value, onChange, same, adultLabel = 'Adult (12+) *' }) => {
   const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
   const auto = (percent) => computeAutoTierPrice(value.adult, percent);
   return (
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
       <Field label={adultLabel}><input type="number" min="0" className={inputCls} value={value.adult} onChange={set('adult')} /></Field>
-      {AGE_TIER_FIELDS.map(({ key, label, sub, percent }) => (
+      {!same && AGE_TIER_FIELDS.map(({ key, label, sub, percent }) => (
         <Field key={key} label={`${label} (${sub})`}>
           <input type="number" min="0" className={inputCls} placeholder={auto(percent) || 'auto'} value={value[key]} onChange={set(key)} />
         </Field>
@@ -93,6 +94,7 @@ const BatchPackageModal = ({ onClose, onDone }) => {
   const [cities, setCities] = useState(['makkah']);
   const [customCity, setCustomCity] = useState('');
   const [tiers, setTiers] = useState(emptyTiers());
+  const same = paysSame(tiers.same, type);
   const [country, setCountry] = useState(INITIAL_COUNTRY);
   const [highlights, setHighlights] = useState([]);
   const [inclusions, setInclusions] = useState([]);
@@ -127,16 +129,17 @@ const BatchPackageModal = ({ onClose, onDone }) => {
     setError('');
   };
   const buildPayloadFromState = ({ type: sType, cities: sCities, tiers: sTiers, country: sCountry, description: sDescription, highlights: sHighlights, inclusions: sInclusions, exclusions: sExclusions, rows: sRows }) => {
+    const same = paysSame(sTiers.same, sType);
     const countryPricing = {};
     COUNTRY_PRICING_OPTIONS.forEach(({ code }) => {
-      if (sCountry[code].on) countryPricing[code] = resolveTiers(sCountry[code]);
+      if (sCountry[code].on) countryPricing[code] = resolveTiers(sCountry[code], same);
     });
     const template = {
       type: sType,
       cities: sCities,
       location: deriveLocationFromCities(sCities),
       duration: Math.max(2, ...sRows.map((r) => nightsBetween(r.date, r.return_date)).filter((n) => n > 0)),
-      price_tiers: resolveTiers(sTiers),
+      price_tiers: resolveTiers(sTiers, same),
       country_pricing: countryPricing,
       description: sDescription,
       highlights: sHighlights,
@@ -345,11 +348,12 @@ const BatchPackageModal = ({ onClose, onDone }) => {
         if (next > 0 && next !== cur) {
           const ratio = next / cur;
           const t = p.price_tiers || {};
+          const scale = (v) => (Number(v ?? cur) === cur ? next : Math.round(v * ratio)); // same price stays the same
           const patch = {
             adult: next,
-            child: Math.round((t.child ?? cur) * ratio),
-            minor_child: Math.round((t.minor_child ?? cur) * ratio),
-            infant: Math.round((t.infant ?? cur) * ratio),
+            child: scale(t.child),
+            minor_child: scale(t.minor_child),
+            infant: scale(t.infant),
           };
           const b = p.batch_id || created.batch_id || 'single';
           overridesByBatch[b] = { ...(overridesByBatch[b] || {}), [p.id]: patch };
@@ -458,7 +462,11 @@ const BatchPackageModal = ({ onClose, onDone }) => {
 
               <section className="space-y-3">
                 <p className="text-sm font-semibold">Default price tiers (per person)</p>
-                <TierInputs value={tiers} onChange={setTiers} />
+                <label className="flex items-start gap-2.5 text-sm cursor-pointer">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4" checked={same} onChange={(e) => setTiers({ ...tiers, same: e.target.checked })} />
+                  <span><b>Everyone pays the same price</b><span className="block text-xs text-gray-500">{same ? 'Children and infants pay the adult price. Untick to set their prices.' : 'Tick this if children and infants pay the adult price.'}</span></span>
+                </label>
+                <TierInputs value={tiers} onChange={setTiers} same={same} />
                 <p className="text-[11px] text-gray-400 -mt-1">Child and infant prices fill in automatically from the adult price — type over any of them to override. Each departure can set its own adult price below.</p>
 
                 {COUNTRY_PRICING_OPTIONS.map(({ code, label, flag }) => (

@@ -121,10 +121,12 @@ export function canBookWithNationality(pkg, code) {
 export function tiersForCountry(pkg, code) {
   const base = pkg?.priceTiers || {};
   const over = code && code !== DEFAULT_COUNTRY ? countryTiers(pkg)[code] : null;
+  // Same rule as checkout (pricing.service.js): 0 is a real price (free), a
+  // missing one means that country's adult price.
+  const own = Number(over?.adult) > 0 ? over : null;
   const out = {};
   ['adult', 'child', 'minor_child', 'infant'].forEach((k) => {
-    const v = Number(over?.[k]);
-    out[k] = v > 0 ? v : Number(base[k] ?? pkg?.price ?? 0);
+    out[k] = own ? Number(own[k] ?? own.adult) : Number(base[k] ?? pkg?.price ?? 0);
   });
   return out;
 }

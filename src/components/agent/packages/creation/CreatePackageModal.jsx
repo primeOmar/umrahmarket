@@ -3,6 +3,7 @@ import {
   X, Upload, Trash2, Loader2, CheckCircle2, MapPin, Building2, Check,
   Sparkles, RefreshCw, ChevronDown, ChevronUp, Plus, CalendarClock, Clock, AlertCircle,
 } from "lucide-react";
+import { priceText, samePriceForAll } from "../../../../utils/priceTiers";
 import { createPackage, updatePackage, getItinerary, saveItinerary } from "../services/packagesApi";
 import {
   Field, sanitizeText, sanitizeNumber, sanitizeDate,
@@ -178,11 +179,14 @@ export const EXCLUSION_OPTIONS = [
 const EMPTY = {
   name: "", type: "umrah", location: "makkah", cities: ["makkah"],
   price: "", original_price: "", discount: "", duration: "",
-  // Age-tier pricing — `price` above doubles as the required Adult (11+)
-  // price. The other three auto-calculate from it (see AGE_TIER_PERCENTS)
+  // Age-tier pricing — `price` above doubles as the required Adult (12+)
+  // price. The other three auto-calculate from it (see AGE_TIER_FIELDS)
   // but the agent can override any of them; a blank tier falls back to the
   // adult price on save (handled server-side too).
   child_price: "", minor_child_price: "", infant_price: "",
+  // "Everyone pays the same price": true or false once the agent chooses,
+  // null = the usual for the type (yes for Hajj, no for Umrah).
+  same_price: null,
   // Must be explicitly re-ticked any time the adult price or a tier price
   // changes — see validateStepFields, step 2.
   price_tiers_confirmed: false,
@@ -207,13 +211,17 @@ const EMPTY = {
 // Age-tier pricing — percentage of the adult price each group auto-fills
 // to. The agent sees these values pre-filled and must confirm (or edit,
 // then confirm) them before the package can be created/saved.
-const AGE_TIER_PERCENTS = { child: 0.95, minor_child: 0.85, infant: 0.45 };
-
 export const AGE_TIER_FIELDS = [
-  { key: "child",       field: "child_price",       label: "Child",       sub: "6–11 yrs", percent: 0.95 },
-  { key: "minor_child", field: "minor_child_price", label: "Child",       sub: "2–5 yrs",  percent: 0.85 },
+  { key: "child",       field: "child_price",       label: "Child",       sub: "7–11 yrs", percent: 0.95 },
+  { key: "minor_child", field: "minor_child_price", label: "Child",       sub: "2–6 yrs",  percent: 0.85 },
   { key: "infant",      field: "infant_price",      label: "Infant",      sub: "Under 2 yrs", percent: 0.45 },
 ];
+
+/** Do children and infants pay the adult price on this form? */
+export const paysSame = (samePrice, type) => samePrice ?? type === "hajj";
+
+// "5367.5" (saved) and "5367.50" (calculated) are the same price.
+const samePriceValue = (a, b) => (a === "" || b === "" ? a === b : Number(a) === Number(b));
 
 export function computeAutoTierPrice(adultPrice, percent) {
   const n = Number(adultPrice);
@@ -344,6 +352,13 @@ function buildDefaultItinerary(duration, location) {
 
 function sanitizeFormPayload(form) {
   const safeCities = normalizeCities(form.cities);
+  const same = paysSame(form.same_price, form.type);
+  // prefix "" is the normal price; "tz_" and "so_" are the other passports'.
+  const tier = (prefix, key, adult) => {
+    if (same) return adult;
+    const value = form[`${prefix}${key}_price`];
+    return value === "" ? null : sanitizeNumber(value);
+  };
   return {
     ...form,
     name:                  sanitizeText(form.name, 120),
@@ -363,9 +378,9 @@ function sanitizeFormPayload(form) {
     // tier to the adult price, so nulls here are fine.
     price_tiers: {
       adult:       sanitizeNumber(form.price) ?? 0,
-      child:       form.child_price === ""       ? null : sanitizeNumber(form.child_price),
-      minor_child: form.minor_child_price === "" ? null : sanitizeNumber(form.minor_child_price),
-      infant:      form.infant_price === ""      ? null : sanitizeNumber(form.infant_price),
+      child:       tier("", "child", sanitizeNumber(form.price)),
+      minor_child: tier("", "minor_child", sanitizeNumber(form.price)),
+      infant:      tier("", "infant", sanitizeNumber(form.price)),
     },
     // Optional per-nationality overrides \u2014 only countries the agent actually
     // enabled (and gave a valid adult price to) are included. Anything else
@@ -378,9 +393,9 @@ function sanitizeFormPayload(form) {
       if (!adult || Number(adult) <= 0) return acc;
       acc[code] = {
         adult,
-        child:       form[`${prefix}_child_price`]       === "" ? null : sanitizeNumber(form[`${prefix}_child_price`]),
-        minor_child: form[`${prefix}_minor_child_price`] === "" ? null : sanitizeNumber(form[`${prefix}_minor_child_price`]),
-        infant:      form[`${prefix}_infant_price`]      === "" ? null : sanitizeNumber(form[`${prefix}_infant_price`]),
+        child:       tier(`${prefix}_`, "child", adult),
+        minor_child: tier(`${prefix}_`, "minor_child", adult),
+        infant:      tier(`${prefix}_`, "infant", adult),
       };
       return acc;
     }, {}),
@@ -710,21 +725,22 @@ function validateStepFields(stepIdx, form, itinerary, images, existingImageUrls)
   if (stepIdx === 2) {
     if (!form.price || Number(form.price) <= 0) errors.price = "A valid price is required";
     if (!form.duration || Number(form.duration) <= 0) errors.duration = "Trip duration is required";
+    const same = paysSame(form.same_price, form.type); // then the age prices are hidden and not used
     // Age-tier prices are optional (blank = falls back to adult price), but
     // if the agent enters something it has to be a valid non-negative number.
-    if (form.child_price !== "" && (isNaN(Number(form.child_price)) || Number(form.child_price) < 0)) {
+    if (!same && form.child_price !== "" && (isNaN(Number(form.child_price)) || Number(form.child_price) < 0)) {
       errors.child_price = "Enter a valid price or leave blank";
     }
-    if (form.minor_child_price !== "" && (isNaN(Number(form.minor_child_price)) || Number(form.minor_child_price) < 0)) {
+    if (!same && form.minor_child_price !== "" && (isNaN(Number(form.minor_child_price)) || Number(form.minor_child_price) < 0)) {
       errors.minor_child_price = "Enter a valid price or leave blank";
     }
-    if (form.infant_price !== "" && (isNaN(Number(form.infant_price)) || Number(form.infant_price) < 0)) {
+    if (!same && form.infant_price !== "" && (isNaN(Number(form.infant_price)) || Number(form.infant_price) < 0)) {
       errors.infant_price = "Enter a valid price or leave blank";
     }
     // Age-tier prices are auto-calculated from the adult price, but they're
     // still just a suggestion — the agent must explicitly confirm (or edit,
     // then confirm) before the package can be created/saved.
-    if (form.price && Number(form.price) > 0 && !form.price_tiers_confirmed) {
+    if (!same && form.price && Number(form.price) > 0 && !form.price_tiers_confirmed) {
       errors.price_tiers_confirmed = "Please review and confirm the age-tier prices below";
     }
     // Same rules as the default (Kenyan) price above, but only for a
@@ -736,6 +752,7 @@ function validateStepFields(stepIdx, form, itinerary, images, existingImageUrls)
       if (!form[`${prefix}_price`] || Number(form[`${prefix}_price`]) <= 0) {
         errors[`${prefix}_price`] = `A valid ${label} price is required, or turn ${label} pricing off`;
       }
+      if (same) return;
       ["child_price", "minor_child_price", "infant_price"].forEach((suffix) => {
         const field = `${prefix}_${suffix}`;
         if (form[field] !== "" && (isNaN(Number(form[field])) || Number(form[field]) < 0)) {
@@ -941,7 +958,7 @@ const ItineraryDayCard = ({ day, collapsed, onToggle, onUpdateTitle, onUpdateAct
 
 // mode: "create" | "edit" | "duplicate". initialPackage: the source package
 // object (from the agent's package list) when mode is "edit" or "duplicate".
-const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialPackage = null }) => {
+const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialPackage = null, startStep = 0 }) => {
   const [form, setForm]     = useState(EMPTY);
   const [step, setStep]     = useState(0);
   const [images, setImages] = useState([]);
@@ -965,6 +982,8 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
   // no separate "touched" flag to manage or a "reset to auto" button to
   // click: a field resumes auto-following the instant it's cleared, or
   // happens to match the current auto value again.
+  const unloadedItinerary = useRef(null);
+  const same = paysSame(form.same_price, form.type);
   const [autoTierBaseline, setAutoTierBaseline] = useState(() => computeAutoBaseline({ price: "", tz_price: "", so_price: "" }));
 
   // Draft auto-save
@@ -1040,6 +1059,8 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
       child_price:       pkg.price_tiers?.child       != null ? String(pkg.price_tiers.child)       : "",
       minor_child_price: pkg.price_tiers?.minor_child != null ? String(pkg.price_tiers.minor_child) : "",
       infant_price:      pkg.price_tiers?.infant      != null ? String(pkg.price_tiers.infant)      : "",
+      same_price: samePriceForAll(pkg.price_tiers, pkg.price)
+        && Object.values(pkg.country_pricing || {}).every((t) => samePriceForAll(t)),
       // Prices already saved on this package were reviewed & confirmed when
       // it was created/last edited — only require reconfirmation if the
       // agent actually changes the adult price or a tier value now.
@@ -1097,7 +1118,7 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
       so_price: pkg.country_pricing?.SO?.adult,
     }));
     setErrors({});
-    setStep(0);
+    setStep(startStep);
     setStatus("idle");
 
     // Block the auto-seed effect below from stomping on this with a blank
@@ -1114,56 +1135,37 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
       })
       .catch(() => {
         const days = buildDefaultItinerary(pkg.duration, pkg.location);
+        unloadedItinerary.current = days;
         setItinerary(days);
         setCollapsedDays(days.reduce((acc, d, i) => ({ ...acc, [i]: i !== 0 && i !== days.length - 1 }), {}));
       })
       .finally(() => setItinLoading(false));
   }, [isOpen, mode, initialPackage]); // eslint-disable-line
 
-  // Auto-calculate age-tier prices from the adult price, for the default
-  // pricing and every optional country's pricing independently. A tier
-  // field keeps following its adult price automatically — no click, no
-  // "touched" flag to manage — for as long as its value is blank or still
-  // equal to whatever was last auto-filled into it. The moment the agent
-  // types a genuinely different number, that field stops being overwritten
-  // (their edit sticks) until they clear it back to blank, at which point
-  // it instantly resumes auto-following. Any recalculation invalidates the
-  // relevant confirmation checkbox, so the agent reviews it again.
-  const tierFieldsFingerprint = [
-    "price", "child_price", "minor_child_price", "infant_price",
-    "tz_price", "tz_child_price", "tz_minor_child_price", "tz_infant_price",
-    "so_price", "so_child_price", "so_minor_child_price", "so_infant_price",
-  ].map((k) => form[k]).join("|");
-
+  // Fill the age prices from the adult price, for the normal price and each
+  // other passport's. An age price keeps following the adult price until the
+  // agent types their own. This runs only when an adult price changes, never
+  // while an age price is being typed: refilling a box the moment it was
+  // cleared made it impossible to type a new number. A box left empty goes
+  // back to the automatic price when the agent leaves it (see the onBlur).
   useEffect(() => {
-    const groups = [
-      { prefix: "",   adultField: "price",    confirmField: "price_tiers_confirmed" },
-      { prefix: "tz", adultField: "tz_price", confirmField: "tz_price_tiers_confirmed" },
-      { prefix: "so", adultField: "so_price", confirmField: "so_price_tiers_confirmed" },
-    ];
-
     const formPatch = {};
     const baselinePatch = {};
-    let anyGroupChanged = false;
-
-    groups.forEach(({ prefix, adultField, confirmField }) => {
-      let groupChanged = false;
+    ["", "tz", "so"].forEach((prefix) => {
+      const name = (f) => (prefix ? `${prefix}_${f}` : f);
+      let changed = false;
       ageTierFieldsFor(prefix).forEach(({ key, field, percent }) => {
-        const auto = computeAutoTierPrice(form[adultField], percent);
-        const currentVal = form[field];
-        const priorAuto = autoTierBaseline[key];
-        // "In sync" = blank, or still equal to the last value we auto-filled
-        // \u2014 i.e. the agent hasn't actually diverged from auto themselves.
-        const inSync = currentVal === "" || currentVal === priorAuto;
-        if (inSync && currentVal !== auto) { formPatch[field] = auto; groupChanged = true; }
-        if (auto !== priorAuto) baselinePatch[key] = auto;
+        const auto = computeAutoTierPrice(form[name("price")], percent);
+        const before = autoTierBaseline[key] ?? "";
+        const follows = form[field] === "" || samePriceValue(form[field], before);
+        if (!samePriceValue(auto, before)) { baselinePatch[key] = auto; changed = true; }
+        if (follows && !samePriceValue(form[field], auto)) { formPatch[field] = auto; changed = true; }
       });
-      if (groupChanged) { formPatch[confirmField] = false; anyGroupChanged = true; }
+      if (changed) formPatch[name("price_tiers_confirmed")] = false; // look at them again
     });
-
-    if (anyGroupChanged) setForm((p) => ({ ...p, ...formPatch }));
-    if (Object.keys(baselinePatch).length > 0) setAutoTierBaseline((b) => ({ ...b, ...baselinePatch }));
-  }, [tierFieldsFingerprint]); // eslint-disable-line
+    if (Object.keys(formPatch).length) setForm((f) => ({ ...f, ...formPatch }));
+    if (Object.keys(baselinePatch).length) setAutoTierBaseline((b) => ({ ...b, ...baselinePatch }));
+  }, [form.price, form.tz_price, form.so_price]); // eslint-disable-line
 
   // A single string fingerprint of every selected city's hotel dates —
   // used as the dependency for both effects below. It has to be a single
@@ -1530,7 +1532,9 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
       // On edit, always sync the itinerary (even to an empty list, so removed
       // days actually get removed). On create/duplicate, only write it if
       // there's something to write.
-      if (savedPkg?.id && (isEdit || cleanItinerary.length > 0)) {
+      // If the saved one could not be loaded, what is shown is only a default:
+      // saving it untouched would wipe the real itinerary.
+      if (savedPkg?.id && (isEdit ? itinerary !== unloadedItinerary.current : cleanItinerary.length > 0)) {
         try {
           await saveItinerary(savedPkg.id, cleanItinerary);
         } catch (itinErr) {
@@ -1873,7 +1877,7 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
           {step === 2 && (
             <>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Adult Price (11+ yrs)" required error={errors.price}>
+                <Field label="Adult Price (12+ yrs)" required error={errors.price}>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm pointer-events-none" style={{ color: "#7aaa8a" }}>$</span>
                     <InputEl
@@ -1908,13 +1912,39 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
                 </Field> */}
               </div>
 
+              <label
+                className="flex items-start gap-3 rounded-2xl p-4 cursor-pointer"
+                style={{ background: same ? "#F0F8F0" : "#fff", border: "1px solid #C8DFC8" }}
+              >
+                <input
+                  type="checkbox"
+                  checked={same}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setForm((f) => ({ ...f, same_price: checked, price_tiers_confirmed: false, tz_price_tiers_confirmed: false, so_price_tiers_confirmed: false }));
+                  }}
+                  className="mt-0.5 h-4 w-4 flex-shrink-0"
+                />
+                <span>
+                  <span className="block text-sm font-bold" style={{ color: "#0D3D2B" }}>Everyone pays the same price</span>
+                  <span className="block text-xs mt-0.5" style={{ color: "#4a7c5f" }}>
+                    {same
+                      ? `Adults, children and infants each pay ${Number(form.price) > 0 ? `$${priceText(form.price)}` : "the adult price"}. Untick this to set your own child and infant prices.`
+                      : form.type === "hajj"
+                        ? "Hajj packages usually charge everyone the same. Tick this to remove the child and infant prices below."
+                        : "Tick this if children and infants pay the adult price."}
+                  </span>
+                </span>
+              </label>
+
+              {!same && (<>
               {/* Age-tier pricing — auto-calculated as a percentage of the
                   adult price, and stays that way as the adult price changes.
                   Editing a field to a different number overrides it going
                   forward; clearing it back to blank instantly resumes
                   auto-calculating. Any change requires the confirmation
                   checkbox below to be re-ticked. */}
-              <Field label="Pricing by Age Group" hint="auto-calculated from the adult price — edit any field to override, clear it to resume auto">
+              <Field label="Pricing by Age Group" hint="filled in from the adult price. Type your own to change it">
                 <div className="grid grid-cols-3 gap-3">
                   {AGE_TIER_FIELDS.map(({ key, field, label, sub, percent }) => (
                     <div key={key}>
@@ -1930,6 +1960,8 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
                             set(field, e.target.value);
                             set("price_tiers_confirmed", false);
                           }}
+                          onBlur={() => { if (form[field] === "") set(field, computeAutoTierPrice(form.price, percent)); }}
+                          aria-label={`${label} price, ${sub}`}
                           placeholder={form.price || "0.00"} className="pl-7" sanitize="number"
                           style={errors[field] ? errorRingStyle : {}}
                         />
@@ -1970,6 +2002,7 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
                   <p className="text-xs mt-2 text-red-500">{errors.price_tiers_confirmed}</p>
                 )}
               </div>
+              </>)}
 
               {/* Optional per-nationality pricing \u2014 the price/age-tiers above
                   are always the default (Kenyan) price. An agent can turn on
@@ -2013,7 +2046,7 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
 
                       {enabled && (
                         <div className="mt-3 space-y-3">
-                          <Field label={`${label} Adult Price (11+ yrs)`} required error={errors[`${prefix}_price`]}>
+                          <Field label={`${label} Adult Price (12+ yrs)`} required error={errors[`${prefix}_price`]}>
                             <div className="relative">
                               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm pointer-events-none" style={{ color: "#7aaa8a" }}>$</span>
                               <InputEl
@@ -2026,11 +2059,12 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
                             </div>
                           </Field>
 
+                          {same ? <p className="text-xs" style={{ color: "#4a7c5f" }}>Children and infants pay this price too.</p> : (<>
                           <div className="grid grid-cols-3 gap-3">
                             {ageTierFieldsFor(prefix).map(({ key, field, label: tierLabel, sub, percent }) => (
                               <div key={key}>
                                 <p className="text-xs font-medium mb-1.5" style={{ color: "#4a7c5f" }}>
-                                  {tierLabel} ({sub} \u00b7 {Math.round(percent * 100)}%)
+                                  {tierLabel} ({sub} · {Math.round(percent * 100)}%)
                                 </p>
                                 <div className="relative">
                                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm pointer-events-none" style={{ color: "#7aaa8a" }}>$</span>
@@ -2041,6 +2075,8 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
                                       set(field, e.target.value);
                                       set(`${prefix}_price_tiers_confirmed`, false);
                                     }}
+                                    onBlur={() => { if (form[field] === "") set(field, computeAutoTierPrice(form[`${prefix}_price`], percent)); }}
+                                    aria-label={`${label} ${tierLabel} price, ${sub}`}
                                     placeholder={form[`${prefix}_price`] || "0.00"} className="pl-7" sanitize="number"
                                     style={errors[field] ? errorRingStyle : {}}
                                   />
@@ -2070,6 +2106,7 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
                           {errors[`${prefix}_price_tiers_confirmed`] && (
                             <p className="text-xs mt-1 text-red-500">{errors[`${prefix}_price_tiers_confirmed`]}</p>
                           )}
+                          </>)}
                         </div>
                       )}
                     </div>
@@ -2334,7 +2371,7 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
 
         {/* footer */}
         <div
-          className="flex items-center justify-between px-6 py-4 flex-shrink-0"
+          className="flex items-center justify-between px-6 py-4 flex-shrink-0 whitespace-nowrap"
           style={{ borderTop: "1px solid #E0EFE0" }}
         >
           <button
@@ -2350,7 +2387,7 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
           </button>
 
           <div className="flex items-center gap-3">
-            <div className="flex gap-1">
+            <div className="hidden sm:flex gap-1">
               {STEPS.map((_, i) => (
                 <div
                   key={i}
@@ -2364,6 +2401,18 @@ const CreatePackageModal = ({ isOpen, onClose, onSave, mode = "create", initialP
               ))}
             </div>
 
+            {isEdit && !isLast && (
+              <button
+                type="button"
+                onClick={submit}
+                disabled={busy || ok || itineraryLoading}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold disabled:opacity-60"
+                style={{ background: "linear-gradient(135deg,#C9A84C,#a8882f)", color: "#0A2E1F" }}
+              >
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                {busy ? "Saving…" : ok ? "Saved!" : "Save"}
+              </button>
+            )}
             {isLast ? (
               <button
                 type="button"

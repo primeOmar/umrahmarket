@@ -12,6 +12,7 @@ import {
   Loader2, Lock, Globe, ChevronLeft, ChevronRight, Info, Copy, CreditCard,
   Minus, Plus, Users, Wallet,
 } from 'lucide-react';
+import { samePriceForAll } from '../utils/priceTiers';
 import { request, getPassportStatus, getPassportStatusBatch, paymentGuard, tokenStore, refreshToken } from '../api';
 import PassportVerificationModal from './PassportVerificationModal';
 import { persistBookingFlow, readPendingBookingFlow, clearPendingBookingFlow } from '../utils/bookingResume';
@@ -1188,7 +1189,8 @@ const BookingModal = ({ pkg, user, onClose, onSuccess, onRequireAuth, initialTra
                 <p className="text-sm font-semibold text-gray-900">Who's traveling?</p>
               </div>
               <p className="text-xs text-gray-500 -mt-2">
-                Book for yourself alone, or add family/group members. Each age tier is priced separately.
+                Book for yourself alone, or add family/group members.{' '}
+                {samePriceForAll(tierPrices, pkg.price) ? 'Everyone pays the same price on this package, children and infants included.' : 'Each age group has its own price.'}
               </p>
               {Object.keys(pkg.countryPricing || {}).length > 0 && (
                 <p className="text-xs rounded-lg bg-amber-50 border border-amber-100 text-amber-800 px-3 py-2 -mt-1">

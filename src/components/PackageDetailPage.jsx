@@ -7,6 +7,7 @@ import {
   Phone, Mail,
   User, Info, X, Loader2, AlertCircle
 } from 'lucide-react';
+import { priceText, samePriceForAll } from '../utils/priceTiers';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { userStore, tokenStore } from '../api';
 import { getItinerary, getPackageById, normalise } from './agent/packages/services/packagesApi';
@@ -415,7 +416,7 @@ const PackageDetailPage = ({ packages = [], loading = false, favorites = [], tog
   // Single source of truth for auth state on this page — used by every
   // "Book Now" / favourite click so the check can never drift between spots.
   const isLoggedIn = () => !!(currentUser || userStore.get() || tokenStore.get());
-  const formatPrice  = (p) => Number(p).toLocaleString('en-US');
+  const formatPrice  = priceText;
 
   const getAge = (rawDob) => {
     if (!rawDob) return null;
@@ -856,12 +857,14 @@ const PackageDetailPage = ({ packages = [], loading = false, favorites = [], tog
                     next step (BookingFlow), which is the single source of
                     truth for both — this just previews what each tier costs. */}
                 <div className="space-y-2 mb-6">
-                  {[
+                  {(samePriceForAll(shownTiers, packageData.price) ? [
+                    { key: 'adult',       label: 'Every traveller', sub: 'Adults, children and infants pay the same' },
+                  ] : [
                     { key: 'adult',       label: 'Adults',         sub: '12+ yrs' },
                     { key: 'child',       label: 'Children',       sub: '7–11 yrs' },
                     { key: 'minor_child', label: 'Young children', sub: '2–6 yrs' },
                     { key: 'infant',      label: 'Infants',        sub: 'Under 2 yrs' },
-                  ].map(({ key, label, sub }) => (
+                  ]).map(({ key, label, sub }) => (
                     <div key={key} className="bg-gray-50 px-4 py-3 rounded-xl flex items-center justify-between">
                       <div>
                         <div className="font-semibold text-gray-900 flex items-center gap-2"><User className="h-4 w-4 text-emerald-600" />{label}</div>

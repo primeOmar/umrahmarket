@@ -96,6 +96,12 @@ export const PackageCard = ({ pkg, onEdit, onDuplicate, onDelete, onPreview, onC
                   <Edit className="h-4 w-4" /><span>Edit</span>
                 </button>
                 <button
+                  onClick={() => { onEdit(pkg, 2); setShowMenu(false); }}
+                  className="w-full flex items-center space-x-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors"
+                >
+                  <Tag className="h-4 w-4" /><span>Edit prices</span>
+                </button>
+                <button
                   onClick={() => { onDuplicate(pkg); setShowMenu(false); }}
                   className="w-full flex items-center space-x-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-600 transition-colors"
                 >

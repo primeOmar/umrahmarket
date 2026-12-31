@@ -1831,6 +1831,7 @@ const AgentDashboard = ({ user, onLogout }) => {
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showCreatePackage, setShowCreatePackage] = useState(false);
   const [packageModalMode, setPackageModalMode] = useState('create'); // 'create' | 'edit' | 'duplicate'
+  const [packageModalStep, setPackageModalStep] = useState(0);
   const [editingPackage, setEditingPackage] = useState(null); // source package for edit/duplicate
   const [packagesRefreshKey, setPackagesRefreshKey] = useState(0); // bumped after any save so PackagesTab refetches
   // Shown instead of CreatePackageModal when the agent isn't fully verified
@@ -2245,14 +2246,17 @@ const AgentDashboard = ({ user, onLogout }) => {
     
   };
 
-  const handleEditPackage = (pkg) => {
+  // step: which part of the form opens first (2 = prices)
+  const handleEditPackage = (pkg, step = 0) => {
     setPackageModalMode('edit');
+    setPackageModalStep(step);
     setEditingPackage(pkg);
     setShowCreatePackage(true);
   };
 
   const handleDuplicatePackage = (pkg) => {
     setPackageModalMode('duplicate');
+    setPackageModalStep(0);
     setEditingPackage(pkg);
     setShowCreatePackage(true);
   };
@@ -2335,6 +2339,7 @@ const AgentDashboard = ({ user, onLogout }) => {
         onSave={handleSavePackage}
         mode={packageModalMode}
         initialPackage={editingPackage}
+        startStep={packageModalStep}
       />
 
       {/* Payout details (bank / M-Pesa) */}
